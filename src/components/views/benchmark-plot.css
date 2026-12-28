@@ -1,0 +1,97 @@
+.benchmark-svg[data-zoomed] {
+  cursor: grab;
+}
+
+.benchmark-svg[data-zoom-mode] {
+  cursor: crosshair;
+  touch-action: pinch-zoom;
+}
+
+.benchmark-svg[data-panning] {
+  cursor: grabbing;
+}
+
+.benchmark-svg [data-release-dim] {
+  opacity: 0.35;
+}
+
+.benchmark-svg:not([data-family-focus]) [data-search-dim],
+.benchmark-svg[data-family-focus] :is([data-family]:not([data-active-family]), .benchmark-frontier) {
+  opacity: 0.16;
+}
+
+.benchmark-svg[data-family-focus] [data-active-family] {
+  opacity: 1;
+}
+
+.benchmark-svg[data-family-focus] .benchmark-family-line[data-active-family] {
+  stroke-opacity: 1;
+}
+
+.benchmark-dot:focus-visible {
+  outline: none;
+  stroke: var(--foreground);
+  stroke-width: 2;
+}
+
+.benchmark-label {
+  cursor: crosshair;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.benchmark-label text {
+  paint-order: stroke;
+  stroke: var(--background);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.benchmark-label rect {
+  opacity: 0;
+}
+
+.benchmark-label[data-active-family] rect,
+.benchmark-label:focus-visible rect {
+  opacity: 1;
+}
+
+.benchmark-label:focus-visible {
+  outline: none;
+}
+
+.benchmark-leader {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.benchmark-label[data-active-family] .benchmark-leader {
+  opacity: 0.9;
+}
+
+.benchmark-guides path,
+.benchmark-guides circle {
+  stroke: var(--muted-foreground);
+}
+
+.benchmark-guides path {
+  stroke-dasharray: 4 4;
+}
+
+.benchmark-guides text {
+  fill: var(--foreground);
+  font-size: 11px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--background);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+
+.benchmark-zoom-box {
+  fill: var(--primary);
+  fill-opacity: 0.12;
+  stroke: var(--primary);
+  stroke-dasharray: 4 3;
+}

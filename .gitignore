@@ -1,0 +1,9 @@
+node_modules/
+dist/
+target/
+src-tauri/gen/
+*.tsbuildinfo
+.DS_Store
+
+# The parent repo ignores sessions/ (collected data). Keep the UI folder.
+!/src/components/sessions/
