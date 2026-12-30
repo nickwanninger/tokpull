@@ -23,9 +23,9 @@ export function Panel({
   children: ReactNode;
 }) {
   return (
-    <section className={cn("flex min-w-0 flex-col bg-background", className)}>
+    <section className={cn("dashboard-card flex min-w-0 flex-col bg-card", className)}>
       <header className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3">
-        <h2 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight">
+        <h2 className="flex items-center gap-1.5 text-sm font-medium tracking-tight">
           {Icon && <Icon className="size-3.5 text-muted-foreground" />}
           {title}
         </h2>
@@ -45,7 +45,7 @@ export function Empty({ label = "No data in this range" }: { label?: string }) {
 }
 
 export function Swatch({ color, className }: { color: string; className?: string }) {
-  return <i aria-hidden className={cn("inline-block size-2.5 shrink-0 rounded-[3px]", className)} style={{ background: color }} />;
+  return <i aria-hidden className={cn("inline-block size-2.5 shrink-0 rounded-full", className)} style={{ background: color }} />;
 }
 
 /** Legend row. Labels use text color; the swatch carries identity. */

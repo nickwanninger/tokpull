@@ -1,5 +1,7 @@
 import { Database as DatabaseIcon, Download, PanelLeftClose, PanelLeftOpen, Play, RefreshCw } from "lucide-react";
 import { Component, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { SessionList } from "@/components/sessions/session-list";
+import { SessionReader } from "@/components/sessions/session-reader";
 import { FilterBar } from "@/components/dashboard/filter-bar";
 import { LimitsView } from "@/components/dashboard/limits";
 import { MetricStrip } from "@/components/dashboard/metric-strip";
@@ -158,10 +160,15 @@ function Dashboard({ ds, info, onInfoChanged, loadError, startupError }: {
       return false;
     }
   });
+  const route = filters.session;
+  const [listHidden, setListHidden] = useState(false);
+  const sidebarHidden = route ? listHidden : collapsed;
+  const session = useMemo(() => route && ds?.usageDb.session(route.harness, route.id), [ds, route]);
+  const back = () => history.state?.fromList ? history.back() : update({ view: filters.view });
   const scroll = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     scroll.current?.scrollTo(0, 0);
-  }, [filters.view]);
+  }, [filters.view, route]);
   useEffect(() => {
     if (!isNative) return;
     native.setWindowTheme(theme === "system" ? null : theme).catch((error) => console.warn("Could not set the window theme", error));
@@ -182,50 +189,61 @@ function Dashboard({ ds, info, onInfoChanged, loadError, startupError }: {
   const report = info?.status.last_report;
   const syncProblems = report && report.exit_code !== 0 && !report.cancelled ? 1 : 0;
   const benchmarksView = filters.view === "benchmarks" && !!ds;
-  const SidebarIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
+  const SidebarIcon = sidebarHidden ? PanelLeftOpen : PanelLeftClose;
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[var(--window-background)]">
-      <header className={cn("relative flex h-11 shrink-0 items-center gap-2 px-3", isNative && "pl-[84px]")}>
+      <header className={cn("relative flex h-12 shrink-0 items-center gap-2 border-b bg-background px-4", isNative && "pl-[84px]")}>
         {isNative && <div aria-hidden="true" data-tauri-drag-region className="absolute inset-y-0 right-0 left-[80px]" />}
         <button
           type="button"
-          onClick={toggleSidebar}
-          aria-label="Sidebar"
-          aria-controls="dashboard-sidebar"
-          aria-expanded={!collapsed}
+          onClick={route ? () => setListHidden(!listHidden) : toggleSidebar}
+          aria-label={route ? "Session list" : "Sidebar"}
+          aria-controls={route ? "session-list" : "dashboard-sidebar"}
+          aria-expanded={!sidebarHidden}
           className="relative grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground hover:bg-foreground/5 hover:text-foreground focus-visible:outline-2"
         >
           <SidebarIcon className="size-4" />
         </button>
         <h1 id="dashboard-title" className="pointer-events-none relative min-w-0 truncate text-[13px] font-semibold tracking-tight select-none">
-          {VIEW_META[filters.view].label}
+          {route ? "Session" : VIEW_META[filters.view].label}
         </h1>
-        {ds && !appView && (
+        {ds && !appView && !route && (
           <div className="relative ml-auto">
             <FilterBar ds={ds} filters={filters} update={update} reset={reset} />
           </div>
         )}
       </header>
-      <div className="flex min-h-0 flex-1 pr-2 pb-2">
+      <div className="flex min-h-0 flex-1">
         <Sidebar
-          collapsed={collapsed}
+          collapsed={!!route || collapsed}
           view={filters.view}
           onView={(view) => update({ view })}
-          theme={theme}
-          onTheme={setTheme}
           badges={{ data: issues, sync: syncProblems }}
           status={info && syncLine(info)}
           onSyncNow={() => void native.syncNow("pull")}
           syncRunning={info?.status.running}
         />
-        <section aria-labelledby="dashboard-title" className="dashboard-panel flex min-w-0 flex-1 flex-col overflow-hidden border bg-background">
-          <div ref={scroll} className={cn("flex min-h-0 flex-1 flex-col overscroll-none", benchmarksView ? "overflow-hidden" : "overflow-y-auto")}>
+        {route && ds && <SessionList ds={ds} filters={filters} current={route} hidden={listHidden} />}
+        <section aria-labelledby="dashboard-title" className="dashboard-panel flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
+          <div ref={scroll} className={cn("flex min-h-0 flex-1 flex-col overscroll-none", benchmarksView || route ? "overflow-hidden" : "overflow-y-auto")}>
             {startupError ? (
               <p role="alert" className="p-6 font-mono text-sm text-destructive">{startupError}</p>
+            ) : route && ds ? (
+              <DashboardBoundary key={location.hash} reset={back}>
+                {session ? (
+                  <SessionReader session={session} mode={filters.cost} pricing={info?.config.pricing} onBack={back} />
+                ) : (
+                  <div className="p-6 text-sm">Session unavailable. <button className="underline" onClick={back}>Go back</button></div>
+                )}
+              </DashboardBoundary>
             ) : appView && info ? (
               <main className="grid grid-cols-12 gap-px border-b bg-border">
-                {filters.view === "sync" ? <SyncView info={info} /> : <SettingsView info={info} onChanged={() => onInfoChanged?.()} />}
+                {filters.view === "sync" ? (
+                  <SyncView info={info} />
+                ) : (
+                  <SettingsView info={info} onChanged={() => onInfoChanged?.()} theme={theme} onTheme={setTheme} />
+                )}
               </main>
             ) : filters.view === "prices" ? (
               <DashboardBoundary key={filters.view} reset={reset}>
@@ -328,7 +346,12 @@ function DashboardBody({ ds, filters, update, info }: { ds: Dataset; filters: Fi
           {footer}
         </main>
       ) : (
-        <main className={cn("grid grid-cols-12 gap-px border-b bg-border", projectsView && "lg:min-h-0 lg:flex-1 lg:auto-rows-fr")}>
+        <main className={cn(
+          "grid grid-cols-12",
+          projectsView
+            ? "gap-px border-b bg-border lg:min-h-0 lg:flex-1 lg:auto-rows-fr"
+            : "dashboard-grid gap-4 p-4 xl:gap-5 xl:px-6",
+        )}>
           {filters.view === "overview" && <OverviewView {...common} rows={rows} buckets={buckets} models={models} />}
           {projectsView && <ProjectsView ds={ds} filters={filters} />}
           {filters.view === "sessions" && <SessionsView ds={ds} filters={filters} />}

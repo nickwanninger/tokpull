@@ -47,7 +47,7 @@ export function ModelSpend({
                   title={`${r.model}\nRecorded ${money(r.recorded)} · Estimated ${money(r.estimated)} · ${compact(r.tokens)} tokens`}
                 >
                   <span className="truncate font-mono">{r.model}</span>
-                  <span className="flex h-3.5 overflow-hidden rounded-[3px] bg-muted/50">
+                  <span className="model-meter flex h-3.5 overflow-hidden rounded-[3px] bg-muted/50">
                     <span style={{ width: `${width * share}%`, background: color }} />
                     <span style={{ width: `${width * (1 - share)}%`, background: color, opacity: 0.4 }} />
                   </span>

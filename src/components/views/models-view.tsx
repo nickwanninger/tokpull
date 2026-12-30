@@ -8,7 +8,7 @@ import type { TimelinePoint } from "@/lib/types";
 import { CacheHitChart } from "@/components/dashboard/cache-hit-chart";
 import { StackTooltip } from "@/components/dashboard/chart-tooltip";
 import { ModelLedger } from "@/components/dashboard/model-ledger";
-import { Empty, Legend, Panel, Swatch } from "@/components/dashboard/panel";
+import { Empty, Panel, Swatch } from "@/components/dashboard/panel";
 import { breakdownSeries, config, GrainToggle } from "@/components/dashboard/spend-chart";
 import { TokenMix, TokenVolume } from "@/components/dashboard/token-panels";
 
@@ -57,20 +57,28 @@ function ModelShare({ ds, filters: f, rows, update }: { ds: Dataset; filters: Fi
       actions={<GrainToggle value={f.grain} onChange={(grain) => update({ grain })} />}
     >
       {data.length ? (
-        <>
-          <ChartContainer config={config(series)} className="aspect-auto min-h-64 w-full flex-1">
-            <AreaChart data={data} stackOffset="expand" margin={{ left: 4, right: 8, top: 8 }}>
-              <CartesianGrid vertical={false} stroke="var(--grid)" />
-              <XAxis dataKey="date" tickLine={false} axisLine={false} minTickGap={24} tickFormatter={(d) => bucketLabel(d, f.grain)} />
-              <YAxis tickLine={false} axisLine={false} width={36} tickFormatter={(v) => `${Math.round(v * 100)}%`} />
-              <ChartTooltip content={<StackTooltip series={series} format={money} title={(r) => bucketLabel(String(r.date), f.grain)} />} />
-              {series.map((s) => (
-                <Area key={s.key} dataKey={s.key} stackId="m" type="linear" stroke={s.color} fill={s.color} fillOpacity={0.85} isAnimationActive={false} />
-              ))}
-            </AreaChart>
-          </ChartContainer>
-          <Legend items={series} onSelect={(k) => k !== "other" && update({ model: series.find((s) => s.key === k)?.label })} />
-        </>
+        <ChartContainer config={config(series)} className="aspect-auto min-h-64 w-full flex-1">
+          <AreaChart data={data} stackOffset="expand" margin={{ left: 4, right: 8, top: 8 }}>
+            <CartesianGrid vertical={false} stroke="var(--grid)" />
+            <XAxis dataKey="date" tickLine={false} axisLine={false} minTickGap={24} tickFormatter={(d) => bucketLabel(d, f.grain)} />
+            <YAxis tickLine={false} axisLine={false} width={36} tickFormatter={(v) => `${Math.round(v * 100)}%`} />
+            <ChartTooltip content={<StackTooltip series={series} format={money} title={(r) => bucketLabel(String(r.date), f.grain)} />} />
+            {series.map((s) => (
+              <Area
+                  key={s.key}
+                  dataKey={s.key}
+                  stackId="m"
+                  type="linear"
+                  stroke={s.color}
+                  fill={s.color}
+                  fillOpacity={0.85}
+                  isAnimationActive={false}
+                  className="cursor-pointer"
+                  onClick={() => update({ model: s.label })}
+                />
+            ))}
+          </AreaChart>
+        </ChartContainer>
       ) : (
         <Empty />
       )}

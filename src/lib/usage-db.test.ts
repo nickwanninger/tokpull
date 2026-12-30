@@ -125,6 +125,9 @@ test("SQLite selects sessions by overlap and joins models by harness and ID", as
     const [session] = db.sessions({ ...scope, undated: false });
     expect(session.models).toEqual(["one"]);
     expect(session.sources).toEqual(["local-pi"]);
+    expect(db.session("pi", "a")).toEqual(session);
+    expect(db.session("claude", "a")).toBeUndefined();
+    expect(db.session("pi", "missing")).toBeUndefined();
     expect(session.tokens.total).toBe(15);
     expect(session.has_recorded_cost).toBe(true);
     expect(session.has_estimated_cost).toBe(false);

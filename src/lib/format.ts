@@ -29,9 +29,9 @@ export const localDate = (d: string) => new Date(d + "T00:00:00");
 export const fmtDate = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
+const monthLabel = new Intl.DateTimeFormat("en-US", { month: "short", year: "2-digit" });
+const dayLabel = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
+
 export function bucketLabel(d: string, grain: "day" | "week" | "month"): string {
-  const date = localDate(d);
-  return grain === "month"
-    ? date.toLocaleDateString("en-US", { month: "short", year: "2-digit" })
-    : date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return (grain === "month" ? monthLabel : dayLabel).format(localDate(d));
 }

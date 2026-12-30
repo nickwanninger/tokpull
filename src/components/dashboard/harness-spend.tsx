@@ -39,7 +39,7 @@ export function HarnessSpend({
       {values.length ? (
         <div className="flex h-full flex-col gap-3">
           <div className="relative mx-auto">
-            <ChartContainer config={{}} className="aspect-square h-40">
+            <ChartContainer config={{}} className="harness-ring aspect-square h-40">
               <PieChart>
                 <ChartTooltip
                   content={({ active, payload }) => (
@@ -71,44 +71,46 @@ export function HarnessSpend({
             </ChartContainer>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
               <span className="tabular font-mono text-sm font-semibold">{money(sum(values, (v) => v.value))}</span>
-              <span className="text-[10px] text-muted-foreground uppercase">{values.length} harnesses</span>
+              <span className="text-[11px] text-muted-foreground">{values.length} {values.length === 1 ? "harness" : "harnesses"}</span>
             </div>
           </div>
-          <table className="w-full text-xs">
-            <thead className="text-[10px] text-muted-foreground uppercase">
-              <tr>
-                <th className="pb-1 text-left font-medium">Harness</th>
-                <th className="pb-1 text-right font-medium">Spend</th>
-                <th className="pb-1 text-right font-medium">Share</th>
-                <th className="pb-1 text-right font-medium">Tokens</th>
-                <th className="pb-1 text-right font-medium">Sess.</th>
-              </tr>
-            </thead>
-            <tbody className="tabular font-mono">
-              {[...values]
-                .sort((a, b) => Math.abs(b.value) - Math.abs(a.value))
-                .map((v) => (
-                  <tr
-                    key={v.key}
-                    className={cn("cursor-pointer border-t hover:bg-muted/60", f.harness === v.key && "bg-muted")}
-                    onClick={() => update({ harness: f.harness === v.key ? "" : v.key })}
-                  >
-                    <td className="py-1 font-sans">
-                      <span className="flex items-center gap-1.5">
-                        <Swatch color={v.color} />
-                        {v.label}
-                      </span>
-                    </td>
-                    <td className="py-1 text-right">{money(v.value)}</td>
-                    <td className="py-1 text-right text-muted-foreground">
-                      {total ? ((Math.abs(v.value) / total) * 100).toFixed(1) : "0.0"}%
-                    </td>
-                    <td className="py-1 text-right text-muted-foreground">{compact(v.tokens)}</td>
-                    <td className="py-1 text-right text-muted-foreground">{v.sessions}</td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
+          <div className="overflow-x-auto">
+            <table className="inset-table w-full text-xs">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="text-left font-medium">Harness</th>
+                  <th className="text-right font-medium">Spend</th>
+                  <th className="text-right font-medium">Share</th>
+                  <th className="text-right font-medium">Tokens</th>
+                  <th className="text-right font-medium">Sessions</th>
+                </tr>
+              </thead>
+              <tbody className="tabular">
+                {[...values]
+                  .sort((a, b) => Math.abs(b.value) - Math.abs(a.value))
+                  .map((v) => (
+                    <tr
+                      key={v.key}
+                      className={cn("cursor-pointer border-t hover:bg-muted/60", f.harness === v.key && "bg-muted")}
+                      onClick={() => update({ harness: f.harness === v.key ? "" : v.key })}
+                    >
+                      <td className="font-sans">
+                        <span className="flex items-center gap-1.5">
+                          <Swatch className="size-2 shrink-0" color={v.color} />
+                          {v.label}
+                        </span>
+                      </td>
+                      <td className="text-right">{money(v.value)}</td>
+                      <td className="text-right text-muted-foreground">
+                        {total ? ((Math.abs(v.value) / total) * 100).toFixed(1) : "0.0"}%
+                      </td>
+                      <td className="text-right text-muted-foreground">{compact(v.tokens)}</td>
+                      <td className="text-right text-muted-foreground">{v.sessions}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : (
         <Empty />

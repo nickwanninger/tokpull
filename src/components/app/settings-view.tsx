@@ -1,4 +1,4 @@
-import { CalendarClock, Clock, Database, FileCode2, KeyRound, Laptop, Plus, Receipt, Save, Server, Tag, Trash2, Undo2, Wrench } from "lucide-react";
+import { CalendarClock, Clock, Database, FileCode2, KeyRound, Laptop, Monitor, Moon, Plus, Receipt, Save, Server, Sun, Tag, Trash2, Undo2, Wrench } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useViewState } from "@/hooks/use-view-state";
 import { Panel } from "@/components/dashboard/panel";
@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AGENTS, native, type AppInfo, type Config, type CustomSource, type Machine, type ModelRates, type SubscriptionPeriod } from "@/lib/native";
+import type { ThemeMode } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 /** Drop empty strings and empty optional lists so the TOML file stays clean. */
@@ -65,7 +66,13 @@ const TABS = [
 ] as const;
 const numberOrUndefined = (v: string) => (v.trim() === "" ? undefined : Number(v));
 
-export function SettingsView({ info, onChanged }: { info: AppInfo; onChanged: () => void }) {
+const THEMES: { mode: ThemeMode; label: string; icon: typeof Sun }[] = [
+  { mode: "light", label: "Light", icon: Sun },
+  { mode: "dark", label: "Dark", icon: Moon },
+  { mode: "system", label: "System", icon: Monitor },
+];
+
+export function SettingsView({ info, onChanged, theme, onTheme }: { info: AppInfo; onChanged: () => void; theme: ThemeMode; onTheme: (mode: ThemeMode) => void }) {
   const [tab, setTab] = useViewState("settings.tab", "general");
   const [draft, setDraft] = useState<Config>(info.config);
   const [problem, setProblem] = useState<string | null>(null);
@@ -122,6 +129,7 @@ export function SettingsView({ info, onChanged }: { info: AppInfo; onChanged: ()
         {/* forceMount keeps unsaved text in local state (API key, raw file) when the tab changes. */}
         <TabsContent value="general" forceMount className={tabBody}>
           <GeneralPanel draft={draft} patch={patch} info={info} />
+          <AppearancePanel theme={theme} onTheme={onTheme} />
           <ApiKeyPanel info={info} onChanged={onChanged} />
         </TabsContent>
         <TabsContent value="sources" forceMount className={tabBody}>
@@ -180,6 +188,32 @@ function GeneralPanel({ draft, patch, info }: { draft: Config; patch: (p: Partia
             <Input className={small} placeholder={zone} value={draft.timezone ?? ""} onChange={(e) => patch({ timezone: e.target.value })} />
           </Field>
         </div>
+      </div>
+    </Panel>
+  );
+}
+
+function AppearancePanel({ theme, onTheme }: { theme: ThemeMode; onTheme: (mode: ThemeMode) => void }) {
+  return (
+    <Panel title="Appearance" icon={Sun}>
+      <div role="radiogroup" aria-label="Theme" className="grid w-fit grid-cols-3 gap-0.5 rounded-md bg-muted p-0.5">
+        {THEMES.map(({ mode, label, icon: Icon }) => (
+          <button
+            key={mode}
+            type="button"
+            role="radio"
+            aria-checked={theme === mode}
+            onClick={() => onTheme(mode)}
+            title={mode === "system" ? "Follow the system theme" : `${label} theme`}
+            className={cn(
+              "flex h-7 items-center justify-center gap-1.5 rounded-[5px] px-3 text-xs text-muted-foreground hover:text-foreground",
+              theme === mode && "bg-background text-foreground shadow-sm",
+            )}
+          >
+            <Icon className="size-3.5" />
+            {label}
+          </button>
+        ))}
       </div>
     </Panel>
   );
@@ -381,14 +415,14 @@ function SubscriptionsPanel({ value, onChange }: { value: Record<string, Subscri
       {rows.length === 0 ? (
         <p className="text-xs text-muted-foreground">No subscriptions.</p>
       ) : (
-        <table className="w-full text-xs">
-          <thead className="text-[10px] tracking-wider text-muted-foreground uppercase">
+        <table className="inset-table w-full text-xs">
+          <thead className="text-muted-foreground">
             <tr>
-              <th className="py-1 text-left font-medium">Harness</th>
-              <th className="py-1 text-left font-medium">Start</th>
-              <th className="py-1 text-left font-medium">End</th>
-              <th className="py-1 text-left font-medium">USD / month</th>
-              <th className="py-1 text-left font-medium">Payer</th>
+              <th className="text-left font-medium">Harness</th>
+              <th className="text-left font-medium">Start</th>
+              <th className="text-left font-medium">End</th>
+              <th className="text-left font-medium">USD / month</th>
+              <th className="text-left font-medium">Payer</th>
               <th />
             </tr>
           </thead>

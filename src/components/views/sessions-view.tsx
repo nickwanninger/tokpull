@@ -1,5 +1,5 @@
 import { History, ScatterChart as ScatterIcon, Search } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useViewState } from "@/hooks/use-view-state";
 import { CartesianGrid, Scatter, ScatterChart, XAxis, YAxis, ZAxis } from "recharts";
 import { ChartContainer, ChartTooltip } from "@/components/ui/chart";
@@ -11,14 +11,11 @@ import { sessionCostBins, type SessionCostBin } from "@/lib/session-costs";
 import { Empty, Legend, Panel } from "@/components/dashboard/panel";
 import { SessionCostChart } from "@/components/sessions/session-cost-chart";
 import { duration, formatDuration, SessionTable } from "@/components/sessions/session-table";
-import { TranscriptSheet } from "@/components/sessions/transcript-sheet";
-import type { SessionRow } from "@/lib/types";
+import { openSession } from "@/lib/state";
 
 export function SessionsView({ ds, filters: f }: { ds: Dataset; filters: Filters }) {
   const [query, setQuery] = useViewState("sessions.query", "");
   const [costRange, setCostRange] = useViewState<SessionCostBin["id"] | undefined>("sessions.costRange", undefined);
-  const [open, setOpen] = useState<SessionRow>();
-  const closeTranscript = useCallback(() => setOpen(undefined), []);
   const sessions = useMemo(() => ds.usageDb.sessions(f), [ds, f]);
   const costBins = useMemo(() => sessionCostBins(sessions, f.cost), [sessions, f.cost]);
   const selectedBin = costBins.find((bin) => bin.id === costRange && bin.sessions.length);
@@ -103,7 +100,7 @@ export function SessionsView({ ds, filters: f }: { ds: Dataset; filters: Filters
         <ol className="mt-1 flex flex-col gap-1 text-xs">
           {top.slice(0, 6).map((s) => (
             <li key={s.harness + s.id}>
-              <button type="button" onClick={() => setOpen(s)} className="grid w-full grid-cols-[1fr_auto] gap-2 rounded text-left hover:bg-muted/60">
+              <button type="button" onClick={() => openSession(s)} className="grid w-full grid-cols-[1fr_auto] gap-2 rounded text-left hover:bg-muted/60">
                 <span className="truncate font-mono" title={s.cwd ?? ""}>
                   {normalizePath(s.cwd)}
                 </span>
@@ -138,9 +135,8 @@ export function SessionsView({ ds, filters: f }: { ds: Dataset; filters: Filters
           </>
         }
       >
-        <SessionTable ds={ds} sessions={tableSessions} mode={f.cost} query={query} onOpen={setOpen} />
+        <SessionTable ds={ds} sessions={tableSessions} mode={f.cost} query={query} onOpen={openSession} />
       </Panel>
-      {open && <TranscriptSheet ds={ds} session={open} mode={f.cost} onClose={closeTranscript} />}
     </>
   );
 }

@@ -596,7 +596,6 @@ pub fn build_summary(input: SummaryInput) -> Result<Value, String> {
     };
 
     for (folder, path) in collected_files(output) {
-        scan.files_scanned += 1;
         scan_file(&mut scan, output, &folder, &path);
     }
 
@@ -747,6 +746,13 @@ fn scan_file(scan: &mut Scan, output: &Path, folder: &str, path: &Path) {
         let kind = as_str(record.get("type"));
         let kind_missing = matches!(record.get("type"), None | Some(Value::Null));
         let payload = object_or_empty(record.get("payload"));
+        // Codex stores automatic safety checks in separate guardian rollouts.
+        // The header precedes tool calls, limits, and the first model record.
+        if kind == Some("session_meta")
+            && payload.get("source").and_then(|source| source.pointer("/subagent/other")).and_then(Value::as_str) == Some("guardian")
+        {
+            return;
+        }
         let message = object_or_empty(record.get("message"));
         scan.stamp = parse_stamp(record.get("timestamp")).or_else(|| parse_stamp(message.get("timestamp")));
         if matches!(kind, Some("assistant" | "user")) && matches!(record.get("cwd"), Some(Value::String(_))) {
@@ -1117,6 +1123,7 @@ fn scan_file(scan: &mut Scan, output: &Path, folder: &str, path: &Path) {
             _ => {}
         }
     }
+    scan.files_scanned += 1;
 }
 
 type Selected = BTreeMap<String, Snapshot>;

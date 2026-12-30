@@ -3,7 +3,8 @@
 #
 #   ./update.sh              build, install, and open the app again if it was open
 #   ./update.sh --open       build, install, and always open the app
-#   ./update.sh --no-open    build and install; do not open the app
+#   ./update.sh --no-open    install and leave the app closed
+#   ./update.sh --release    use full release optimization for a smaller app
 #
 # The script runs without prompts, so an agent can use it after a change.
 # It stops on the first error. A failed build leaves the installed app as it was.
@@ -14,11 +15,13 @@ set -eu
 APP_NAME=tokpull
 TARGET="/Applications/$APP_NAME.app"
 OPEN=auto
+PROFILE=local
 for arg in "$@"; do
   case "$arg" in
+    --release) PROFILE=release ;;
     --open) OPEN=yes ;;
     --no-open) OPEN=no ;;
-    -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "update.sh: unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
@@ -32,9 +35,13 @@ done
 echo "==> Install packages"
 bun install --frozen-lockfile
 
-echo "==> Build"
-bun run tauri build --bundles app
-BUILT="target/release/bundle/macos/$APP_NAME.app"
+echo "==> Build ($PROFILE)"
+if [ "$PROFILE" = release ]; then
+  bun run tauri build --bundles app
+else
+  bun run tauri build --bundles app -- --profile "$PROFILE"
+fi
+BUILT="target/$PROFILE/bundle/macos/$APP_NAME.app"
 [ -d "$BUILT" ] || { echo "update.sh: the build did not make $BUILT" >&2; exit 1; }
 
 RUNNING=no

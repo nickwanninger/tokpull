@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { useViewState } from "@/hooks/use-view-state";
 import { Badge } from "@/components/ui/badge";
 import { spendOf, type CostMode, type Dataset } from "@/lib/aggregate";
 import { compact, count, money } from "@/lib/format";
@@ -44,7 +45,9 @@ export function SessionTable({
   /** Open the transcript of a session. Rows are buttons when this is set. */
   onOpen?: (s: SessionRow) => void;
 }) {
-  const [sort, setSort] = useState<{ key: Key; dir: 1 | -1 }>({ key: dense ? "start" : "spend", dir: -1 });
+  const [sort, setSort] = useViewState<{ key: Key; dir: 1 | -1 }>(
+    dense ? "projects.sessionSort" : "sessions.sort", { key: dense ? "start" : "spend", dir: -1 },
+  );
   const spend = spendOf(mode);
   const value = (s: SessionRow, k: Key): number =>
     k === "start" ? (s.start ? Date.parse(s.start) : 0) : k === "duration" ? (duration(s) ?? -1) : k === "spend" ? spend(s) : k === "tokens" ? s.tokens.total : k === "hit" ? (hitRate(s.tokens) ?? -1) : k === "requests" ? s.requests : s.tool_calls;

@@ -211,22 +211,22 @@ export function LimitsView({ ds, filters: f }: { ds: Dataset; filters: Filters }
               </span>
             </div>
             <div className="max-h-72 min-h-0 flex-1 overflow-y-auto">
-              <table className="w-full text-xs">
-                <thead className="sticky top-0 bg-background text-[10px] text-muted-foreground uppercase">
+              <table className="inset-table w-full text-xs">
+                <thead className="sticky top-0 text-muted-foreground">
                   <tr>
-                    <th className="pb-1 text-left font-medium">Reset</th>
-                    <th className="pb-1 text-right font-medium">Used</th>
-                    <th className="pb-1 text-right font-medium">Spend</th>
-                    <th className="pb-1 text-right font-medium">At 100%</th>
+                    <th className="text-left font-medium">Reset</th>
+                    <th className="text-right font-medium">Used</th>
+                    <th className="text-right font-medium">Spend</th>
+                    <th className="text-right font-medium">At 100%</th>
                   </tr>
                 </thead>
-                <tbody className="tabular font-mono">
+                <tbody className="tabular">
                   {[...values].reverse().map((v) => (
                     <tr key={v.reset} className={cn("border-t", v.peak < ROUGH_PEAK && "text-muted-foreground")}>
-                      <td className="py-1 font-sans">{stamp(v.reset)}</td>
-                      <td className="py-1 text-right">{v.peak}%</td>
-                      <td className="py-1 text-right">{money(v.spend)}</td>
-                      <td className="py-1 text-right">{money(v.full)}</td>
+                      <td className="font-sans">{stamp(v.reset)}</td>
+                      <td className="text-right">{v.peak}%</td>
+                      <td className="text-right">{money(v.spend)}</td>
+                      <td className="text-right">{money(v.full)}</td>
                     </tr>
                   ))}
                 </tbody>

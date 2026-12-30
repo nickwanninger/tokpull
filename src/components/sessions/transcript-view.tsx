@@ -6,9 +6,10 @@
  * without a result shows as "pending"; a failed call shows as "error".
  */
 import { AlertTriangle, Bot, Brain, FilePen, FileText, Globe, Search, Sparkles, SquareTerminal, Wrench } from "lucide-react";
-import type { ReactNode } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { activityLabel, groupTurns, isActivity } from "@/lib/transcript/profile";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
-import { Message, MessageContent, MessageFooter, MessageHeader } from "@/components/ui/message";
+import { Message, MessageContent, MessageFooter } from "@/components/ui/message";
 import {
   Trace,
   TraceCollapsible,
@@ -22,7 +23,6 @@ import {
 import { compact, money } from "@/lib/format";
 import type { Block, Turn, Usage } from "@/lib/transcript";
 import { hitRate } from "@/lib/transcript/parse";
-import { cn } from "@/lib/utils";
 import { Code, Diff, languageOf } from "./code";
 import { Markdown } from "./markdown";
 import { hitLabel } from "./token-mix";
@@ -136,16 +136,7 @@ function ToolCall({ tool, options }: { tool: Tool; options: ViewOptions }) {
 }
 
 function Thinking({ text }: { text: string }) {
-  if (!text.trim()) {
-    return (
-      <TraceLine status="pending" className="text-xs">
-        <TraceIcon>
-          <Brain />
-        </TraceIcon>
-        <TraceTitle>Thinking not recorded</TraceTitle>
-      </TraceLine>
-    );
-  }
+  if (!text.trim()) return null;
   return (
     <TraceCollapsible>
       <TraceCollapsibleTrigger>
@@ -169,7 +160,7 @@ function Thinking({ text }: { text: string }) {
 function AgentBlocks({ blocks, options }: { blocks: Block[]; options: ViewOptions }) {
   const groups: (Block | Block[])[] = [];
   for (const b of blocks) {
-    if (b.type === "thinking" && !options.thinking) continue;
+    if (b.type === "thinking" && (!options.thinking || !b.text.trim())) continue;
     if (b.type === "tool" || b.type === "thinking") {
       const last = groups[groups.length - 1];
       if (Array.isArray(last)) last.push(b);
@@ -178,11 +169,9 @@ function AgentBlocks({ blocks, options }: { blocks: Block[]; options: ViewOption
   }
   return groups.map((g, i) =>
     Array.isArray(g) ? (
-      <Trace key={i}>
-        {g.map((b, j) => (b.type === "tool" ? <ToolCall key={j} tool={b} options={options} /> : b.type === "thinking" ? <Thinking key={j} text={b.text} /> : null))}
-      </Trace>
+      <Activity key={i} blocks={g} options={options} />
     ) : g.type === "text" ? (
-      <Markdown key={i} text={g.text} />
+      <Markdown key={i} text={g.text} className="text-sm leading-6 [overflow-wrap:anywhere]" />
     ) : g.type === "image" ? (
       <Images key={i} srcs={[g.src]} />
     ) : null,
@@ -213,7 +202,7 @@ function UserTurn({ turn, options }: { turn: Extract<Turn, { kind: "user" }>; op
             <BubbleContent className="flex flex-col gap-2">
               {turn.blocks.map((b, i) =>
                 b.type === "text" ? (
-                  <p key={i} className="whitespace-pre-wrap">
+                  <p key={i} className="whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">
                     {b.text}
                   </p>
                 ) : b.type === "image" ? (
@@ -290,47 +279,105 @@ function EventTurn({ turn }: { turn: Extract<Turn, { kind: "event" }> }) {
   );
 }
 
-function AssistantTurn({ turn, options }: { turn: Extract<Turn, { kind: "assistant" }>; options: ViewOptions }) {
+function Summary({ blocks }: { blocks: Block[] }) {
+  const { label, failures } = activityLabel(blocks);
   return (
-    <Message>
-      <MessageContent>
-        <MessageHeader className="gap-2 px-0 font-normal">
-          <span className="font-medium">{turn.model ?? "Assistant"}</span>
-          <span className="opacity-70" title={turn.time}>
-            {clock(turn.time)}
-          </span>
-          {turn.error && (
-            <span className="flex items-center gap-1 text-destructive">
-              <AlertTriangle className="size-3" /> {turn.error}
-            </span>
-          )}
-        </MessageHeader>
-        <AgentBlocks blocks={turn.blocks} options={options} />
-        {turn.usage && <MessageFooter className="tabular px-0 font-mono text-[10px] font-normal">{usageText(turn.usage)}</MessageFooter>}
-      </MessageContent>
-    </Message>
+    <span className="text-xs text-muted-foreground">
+      {label}{failures > 0 && <span className="ml-2 text-destructive">{failures} failed</span>}
+    </span>
+  );
+}
+
+function Activity({ blocks, options }: { blocks: Block[]; options: ViewOptions }) {
+  const [open, setOpen] = useState(options.expand);
+  const hasTools = blocks.some(b => b.type === "tool");
+  return (
+    <div>
+      {hasTools && !options.expand && (
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="group flex items-center gap-2">
+          <Summary blocks={blocks} /><span className="text-xs text-muted-foreground">{open ? "−" : "+"}</span>
+        </button>
+      )}
+      {(open || !hasTools) && (
+        <Trace>
+          {blocks.map((b, j) => b.type === "tool" ? <ToolCall key={j} tool={b} options={options} /> : b.type === "thinking" ? <Thinking key={j} text={b.text} /> : null)}
+        </Trace>
+      )}
+    </div>
   );
 }
 
 function TurnView({ turn, options }: { turn: Turn; options: ViewOptions }) {
   if (turn.kind === "event") return <EventTurn turn={turn} />;
-  if (turn.kind === "assistant") return <AssistantTurn turn={turn} options={options} />;
-  if (turn.meta) return options.context ? <ContextTurn turn={turn} /> : null;
-  return <UserTurn turn={turn} options={options} />;
+  if (turn.kind === "user") return turn.meta ? <ContextTurn turn={turn} /> : <UserTurn turn={turn} options={options} />;
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      {turn.error && <span className="flex items-center gap-1 text-xs text-destructive"><AlertTriangle className="size-3" />{turn.error}</span>}
+      <AgentBlocks blocks={turn.blocks} options={options} />
+      <MessageFooter className="flex-wrap gap-2 px-0 text-[11px] font-normal text-muted-foreground" title={turn.usage && usageText(turn.usage)}>
+        {turn.model ?? "Assistant"} · {clock(turn.time)}
+        {turn.usage && options.context && <span>{usageText(turn.usage)}</span>}
+      </MessageFooter>
+    </div>
+  );
 }
 
-export function Turns({ turns, options, className }: { turns: Turn[]; options: ViewOptions; className?: string }) {
+type Jump = { key: string };
+
+const TurnGroup = memo(function TurnGroup({ turns, options, anchors, jump }: {
+  turns: Turn[]; options: ViewOptions; anchors: boolean; jump?: Jump;
+}) {
+  const first = turns[0];
+  const activity = isActivity(first);
+  const [open, setOpen] = useState(options.expand);
+  const target = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!jump) return;
+    setOpen(true);
+    const frame = requestAnimationFrame(() => target.current?.scrollIntoView({ block: "start" }));
+    return () => cancelAnimationFrame(frame);
+  }, [jump]);
+  const blocks = activity ? turns.flatMap(t => t.kind === "assistant" ? t.blocks : []) : [];
   return (
-    <div className={cn("flex flex-col gap-5", className)}>
-      {turns.map((turn) => (
-        // The browser skips layout and paint for turns outside the viewport.
-        <div key={turn.key} className="[contain-intrinsic-size:auto_96px] [content-visibility:auto]">
-          <TurnView turn={turn} options={options} />
+    <div className="min-w-0" data-turn={anchors && activity && !open ? first.key : undefined}>
+      {activity && (
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground">
+          <Summary blocks={blocks} />{open ? "−" : "+"}
+        </button>
+      )}
+      {(!activity || open) && turns.map(turn => (
+        <div key={turn.key} ref={turn.key === jump?.key ? target : undefined}
+          data-selected={turn.key === jump?.key ? "" : undefined}
+          data-turn={anchors && turn.kind === "assistant" ? turn.key : undefined}
+          className="scroll-mt-6 rounded-lg [contain-intrinsic-size:auto_84px] [content-visibility:auto] data-[selected]:bg-muted/60 data-[selected]:ring-4 data-[selected]:ring-muted/60">
+          {activity ? turn.kind === "assistant" && (
+            <div className="my-3 border-l pl-3">
+              <Trace>
+                {turn.blocks.map((b, i) => b.type === "tool" ? <ToolCall key={i} tool={b} options={options} /> :
+                  b.type === "thinking" && options.thinking ? <Thinking key={i} text={b.text} /> : null)}
+              </Trace>
+              <div className="mt-1 text-[11px] text-muted-foreground">{turn.model} · {clock(turn.time)} {turn.usage && usageText(turn.usage)}</div>
+            </div>
+          ) : <TurnView turn={turn} options={options} />}
         </div>
       ))}
     </div>
   );
-}
+});
+
+export const Turns = memo(function Turns({ turns, options, anchors = false, jump }: {
+  turns: Turn[]; options: ViewOptions; anchors?: boolean; jump?: Jump;
+}) {
+  const groups = useMemo(() => groupTurns(turns, options.context), [turns, options.context]);
+  return (
+    <div className="flex flex-col gap-6">
+      {groups.map(group => (
+        <TurnGroup key={group[0].key} turns={group} options={options} anchors={anchors}
+          jump={jump && group.some(t => t.key === jump.key) ? jump : undefined} />
+      ))}
+    </div>
+  );
+});
 
 /** Text that the session search looks in. */
 export function turnText(turn: Turn): string {

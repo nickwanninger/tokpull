@@ -36,6 +36,40 @@ function toolResult(b: Json): ToolResult {
 
 const message = (r: Json): Json => (isObject(r.message) ? r.message : {});
 
+// Only complete Claude envelopes at a line boundary count as context.
+const envelope = /^[ \t]*<(system-reminder|local-command-caveat|local-command-stdout|local-command-stderr|command-name|command-message|command-args|task-notification|ide_opened_file|ide_selection|user-prompt-submit-hook|bash-input|bash-stdout|bash-stderr|teammate-message)(?:\s[^>]*)?>[\s\S]*?<\/\1>/gm;
+
+function userMessages(blocks: Block[], key: string, time?: string): Turn[] {
+  const messages: Turn[] = [];
+  function add(block: Block, meta?: string) {
+    const previous = messages.at(-1);
+    if (previous?.kind === "user" && previous.meta === meta) previous.blocks.push(block);
+    else messages.push({ kind: "user", key: messages.length ? key + "-" + messages.length : key, time, blocks: [block], meta });
+  }
+  for (const block of blocks) {
+    if (block.type !== "text") {
+      add(block);
+      continue;
+    }
+    let start = 0;
+    let scanned = 0;
+    let fenced = false;
+    for (const match of block.text.matchAll(envelope)) {
+      const prefix = block.text.slice(scanned, match.index);
+      if ((prefix.match(/^[ \t]*(?:```|~~~)/gm)?.length ?? 0) % 2) fenced = !fenced;
+      scanned = match.index + match[0].length;
+      if (fenced) continue;
+      const before = block.text.slice(start, match.index).trim();
+      if (before) add({ type: "text", text: before });
+      add({ type: "text", text: match[0] }, "Claude context");
+      start = scanned;
+    }
+    const rest = block.text.slice(start);
+    if (rest.trim()) add({ type: "text", text: start ? rest.trimStart() : rest });
+  }
+  return messages;
+}
+
 /** Convert records on one path, in order, to turns. */
 function convert(path: Json[], agents: Map<string, Turn[]>, splits: Map<string, number>): Turn[] {
   const turns: Turn[] = [];
@@ -95,7 +129,8 @@ function convert(path: Json[], agents: Map<string, Turn[]>, splits: Map<string, 
         const text = blocks.map((b) => (b.type === "text" ? b.text : "")).join("\n");
         turns.push({ kind: "event", key, time, label: "Compaction summary", detail: text });
       } else if (blocks.length) {
-        turns.push({ kind: "user", key, time, blocks, meta: r.isMeta === true ? "Context" : undefined });
+        if (r.isMeta === true) turns.push({ kind: "user", key, time, blocks, meta: "Context" });
+        else turns.push(...userMessages(blocks, key, time));
       }
     } else if (r.type === "system") {
       const detail = str(r.content);

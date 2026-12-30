@@ -1,5 +1,5 @@
 import { BarChart3, LineChart as LineIcon } from "lucide-react";
-import { Bar, BarStack, CartesianGrid, ComposedChart, Line, LineChart, XAxis, YAxis } from "recharts";
+import { Bar, CartesianGrid, ComposedChart, Line, LineChart, XAxis, YAxis } from "recharts";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
@@ -105,34 +105,36 @@ export function SpendChart({
         <>
           <ChartContainer config={config(tipSeries)} className="aspect-auto min-h-72 w-full flex-1">
             <ComposedChart data={data} margin={{ left: 4, right: 4, top: 8 }} barCategoryGap="8%">
-              <CartesianGrid vertical={false} stroke="var(--grid)" />
+              <CartesianGrid vertical={false} stroke="var(--grid)" strokeOpacity={0.7} />
               <XAxis dataKey="date" tickLine={false} axisLine={false} minTickGap={24} tickFormatter={(d) => bucketLabel(d, f.grain)} />
               <YAxis tickLine={false} axisLine={false} width={52} tickFormatter={tickMoney} />
               <ChartTooltip
-                cursor={{ fill: "var(--muted)", opacity: 0.6 }}
+                cursor={{ style: { stroke: "var(--foreground)", strokeOpacity: 0.45 }, strokeWidth: 1 }}
                 content={<StackTooltip series={tipSeries} format={money} title={(r) => bucketLabel(String(r.date), f.grain)} />}
               />
-              <BarStack stackId="a" radius={[3, 3, 0, 0]}>
-                {series.map((s) => (
-                  <Bar
-                    key={s.key}
-                    dataKey={s.key}
-                    fill={s.color}
-                    isAnimationActive={false}
-                    className="cursor-pointer"
-                    onClick={() => select(s.key)}
-                  />
-                ))}
-              </BarStack>
+              {/* The default shape lets Recharts skip empty segments in long date ranges. */}
+              {series.map((s) => (
+                <Bar
+                  key={s.key}
+                  stackId="a"
+                  dataKey={s.key}
+                  fill={s.color}
+                  isAnimationActive={false}
+                  className="cursor-pointer"
+                  onClick={() => select(s.key)}
+                />
+              ))}
               {fees && (
                 <Line dataKey="fee" type="stepAfter" stroke={FEE_COLOR} strokeWidth={2} strokeDasharray="6 4" dot={false} isAnimationActive={false} connectNulls={false} />
               )}
             </ComposedChart>
           </ChartContainer>
-          <Legend
-            items={[...series, ...(fees ? [{ key: "fee", label: feeLabel, color: FEE_COLOR, dashed: true }] : [])]}
-            onSelect={(k) => k !== "fee" && select(k)}
-          />
+          {by !== "model" && (
+            <Legend
+              items={[...series, ...(fees ? [{ key: "fee", label: feeLabel, color: FEE_COLOR, dashed: true }] : [])]}
+              onSelect={(k) => k !== "fee" && select(k)}
+            />
+          )}
         </>
       ) : (
         <Empty />

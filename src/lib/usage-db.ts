@@ -177,7 +177,14 @@ export class UsageDb {
   }
 
   sessions(f: Scope): SessionRow[] {
-    const { where, params } = whereScope(f, true);
+    return this.sessionRows(whereScope(f, true));
+  }
+
+  session(harness: string, id: string): SessionRow | undefined {
+    return this.sessionRows({ where: "WHERE r.harness = $harness AND r.id = $id", params: { $harness: harness, $id: id } })[0];
+  }
+
+  private sessionRows({ where, params }: { where: string; params: Params }): SessionRow[] {
     type Row = Omit<SessionRow, "models" | "sources" | "tokens" | "has_recorded_cost" | "has_estimated_cost"> &
       { models: string; sources: string; tokens: string; has_recorded_cost: number; has_estimated_cost: number };
     return this.records<Row>(`

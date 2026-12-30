@@ -7,7 +7,7 @@ import { percent } from "@/lib/format";
 import type { Update } from "@/lib/state";
 import type { TimelinePoint } from "@/lib/types";
 import { StackTooltip } from "./chart-tooltip";
-import { Empty, Legend, Panel } from "./panel";
+import { Empty, Panel } from "./panel";
 import { config } from "./spend-chart";
 
 const shortDate = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
@@ -62,31 +62,31 @@ export function CacheHitChart({ ds, filters, rows, update }: {
       className="col-span-12"
     >
       {series.length ? (
-        <>
-          <ChartContainer config={config(series)} className="aspect-auto min-h-56 w-full flex-1">
-            <LineChart data={data} margin={{ left: 4, right: 8, top: 8 }}>
-              <CartesianGrid vertical={false} stroke="var(--grid)" />
-              <XAxis dataKey="date" tickLine={false} axisLine={false} minTickGap={24} tickFormatter={dateLabel} />
-              <YAxis domain={[floor, 100]} ticks={ticks} tickLine={false} axisLine={false} width={44} tickFormatter={(rate) => percent(rate, 0)} />
-              <ChartTooltip
-                content={<StackTooltip series={series} format={percent} title={tooltipTitle} total={false} showZero />}
+        <ChartContainer config={config(series)} className="aspect-auto min-h-56 w-full flex-1">
+          <LineChart data={data} margin={{ left: 4, right: 8, top: 8 }}>
+            <CartesianGrid vertical={false} stroke="var(--grid)" />
+            <XAxis dataKey="date" tickLine={false} axisLine={false} minTickGap={24} tickFormatter={dateLabel} />
+            <YAxis domain={[floor, 100]} ticks={ticks} tickLine={false} axisLine={false} width={44} tickFormatter={(rate) => percent(rate, 0)} />
+            <ChartTooltip
+              content={<StackTooltip series={series} format={percent} title={tooltipTitle} total={false} showZero />}
+            />
+            {series.map(({ key, color, label }) => (
+              <Line
+                key={key}
+                dataKey={key}
+                type="linear"
+                stroke={color}
+                strokeWidth={1.5}
+                className="cursor-pointer"
+                onClick={() => update({ model: label })}
+                activeDot={{ cursor: "pointer", onClick: () => update({ model: label }) }}
+                dot={{ r: 2.5, fill: color, strokeWidth: 0 }}
+                connectNulls={false}
+                isAnimationActive={false}
               />
-              {series.map(({ key, color }) => (
-                <Line
-                  key={key}
-                  dataKey={key}
-                  type="linear"
-                  stroke={color}
-                  strokeWidth={1.5}
-                  dot={{ r: 2.5, fill: color, strokeWidth: 0 }}
-                  connectNulls={false}
-                  isAnimationActive={false}
-                />
-              ))}
-            </LineChart>
-          </ChartContainer>
-          <Legend items={series} onSelect={(key) => update({ model: series.find((s) => s.key === key)?.label })} />
-        </>
+            ))}
+          </LineChart>
+        </ChartContainer>
       ) : (
         <Empty label="No dated prompt tokens in this range" />
       )}

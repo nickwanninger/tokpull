@@ -15,9 +15,13 @@ Requirements: Rust, Bun, and Xcode command line tools.
 ```sh
 bun install
 bun run app          # development window with hot reload
+./update.sh          # install the optimized local build in /Applications
+./update.sh --release  # install the smaller release build
 bun run app:build    # target/release/bundle/macos/tokpull.app and a .dmg
 bun run test         # UI tests and core tests
 ```
+
+The local build uses incremental compilation and skips link-time optimization. The first build creates a cache in `target/local`. Later builds reuse it. Both install options reopen the app if it was open. Add `--no-open` to leave it closed.
 
 The build is not signed. To open an unsigned build the first time, right-click the app and choose **Open**.
 
@@ -25,15 +29,16 @@ The build is not signed. To open an unsigned build the first time, right-click t
 
 - Press **⌘,** (Command–comma) to open Settings from the dashboard or the menu bar popover.
 - Press **⌘+** or **⌘=** to zoom in, **⌘−** to zoom out, and **⌘0** to reset to 100%. Each step changes the zoom by 10 percentage points from 50% to 200%. The dashboard keeps its zoom level after you quit. The menu bar popover stays at 100%.
-- Drag the open area of the title bar to move the window. Use the sidebar to switch views. Use the sidebar button to collapse the sidebar. Choose **Light**, **Dark**, or **System** at the bottom of the sidebar.
+- Drag the open area of the title bar to move the window. Use the sidebar to switch views. Use the sidebar button to collapse the sidebar. Choose **Light**, **Dark**, or **System** in **Settings**.
 - Closing the window keeps the app in the menu bar; syncs continue.
 - View controls keep their values when you switch pages or hide the dashboard. For example, Benchmarks keeps your axes, model selection, and zoom until you quit the app.
 - **Left click** the menu bar icon for a popover with today's spend and the last 7 days: tokens, cache hit rate, sessions, a bar for each day, and spend by harness. Spend is recorded plus estimated cost, and the numbers are as new as the last sync. **Right click** for the menu: the last sync, **Sync Now**, **Open Dashboard**, and **Quit**.
 - **Settings** edits `config.toml`: the schedule, machines, custom sources, subscriptions, price overrides, program paths, and the time zone. The app validates each change before it saves. You can also edit the file directly in Settings.
 - **Sync** shows the current run, the last report per source, a live log, and the external programs that the app found.
 - **Open at login** starts the app in the menu bar without a window.
-- **Spend over time** and **Model share** show each model that has spend in the selected range. The all-time spend rank sets the model color.
-- In **Models**, **Cache hit rate** shows the share of prompt tokens read from cache for each model. The chart uses up to 35 points and selects how many hours or days each point covers. Hourly points use timestamped usage in the summary time zone. The chart uses daily counts if hourly counts are unavailable. Hover over a point to see its time range. Click a model in the legend to filter to that model.
+- Tokpull excludes automatic Codex safety reviews from all usage reports. It identifies these sessions by the `guardian` subagent marker in Codex metadata. The collected files stay on disk. The next sync applies this rule to the full history.
+- **Spend over time** and **Model share** show each model that has spend in the selected range. The all-time spend rank sets the model color. Hover over the chart to see model names and spend. Select a model in **Filters** to show only that model.
+- In **Models**, **Cache hit rate** shows the share of prompt tokens read from cache for each model. The chart uses up to 35 points and selects how many hours or days each point covers. Hourly points use timestamped usage in the summary time zone. The chart uses daily counts if hourly counts are unavailable. Hover over a point to see its time range. Click a point to filter to that model.
 - In **Overview**, the daily calendar shows the full history and dims days outside the date range. The totals above the calendar use the date range. The **Tokens** tile shows the full count with commas. Click a day to show its hourly spend without changing the date range. A one-day range also selects a day in the strip. The calendar outlines the day shown in the strip. Hover over an hour to see its spend. The red line marks the current time on **Today**. The strip uses the summary time zone and splits daily spend by hourly request count.
 - **Activity** shows daily activity as squares. **When you work** uses color to show requests by weekday and hour in the summary time zone. The week view marks 9 AM, noon, and 5 PM. Hover over an hour to see its request count.
 - **Model mix by hour** blends blue for GPT, orange for Claude, and green for other models. It splits each model's daily spend across hours by request count. Spend with no matching hourly requests does not enter the chart.
@@ -54,7 +59,11 @@ The app does not copy conversations into a database. When you open a session, it
 - Claude, Codex, and Pi have transcripts. OpenCode and Hermes sources hold usage rows only.
 - The app finds the files by the session ID in the file path, including `" 2"` copies and Claude `subagents/` files.
 - Claude and Pi sessions are trees. The view shows the newest branch and marks where a rewind left other branches.
-- The totals at the top come from `usage.db`. The numbers under each response come from the session file and are for display only. Claude totals often are higher than the sum of the responses: the pipeline uses Claude Code's `cost-state` totals, which also count requests that are not messages (for example titles and compaction).
+- Open a session from **Sessions** or **Projects**. Each session has a page at `#/sessions/<harness>/<id>`. **Back** returns to the previous view and its filters.
+- **Recent sessions** lists sessions by start date within the dashboard filters. Select a session to switch conversations. Search by folder, branch, host, harness, model, or session ID. The sidebar button hides the list. **Back** returns to the original list after any number of switches.
+- Select a tool summary to see the calls. Open a call to see its input, result, diff, or subagent. **Context** shows injected messages, including Claude XML. **Thinking** shows recorded reasoning. Search includes both and tool results.
+- **Profile** shows one bar per assistant response, from oldest to newest. Select cost, prompt tokens, output tokens, cache hit rate, tool activity, or subagent usage. Hover to inspect a response. Click or use the arrow keys to go to it. **Peak** selects the highest value. Red marks errors. Orange marks the first response after compaction. Result size counts text characters and excludes images.
+- Session totals come from `usage.db`. The profile uses the session files. It shows recorded response costs when available. Otherwise it estimates cost from current standard rates and prompt size. Missing cache rates use the input rate. A dash indicates missing data. Subagent costs appear separately. Claude totals can include extra requests for titles and compaction.
 
 ### Files
 

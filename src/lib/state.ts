@@ -20,11 +20,24 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const pick = <T extends string>(value: string | null, options: readonly T[], fallback: T): T =>
   options.includes(value as T) ? (value as T) : fallback;
 
-function read(): Filters {
-  const p = new URLSearchParams(location.hash.slice(1));
+type SessionRoute = { harness: string; id: string };
+type Page = Filters & { session?: SessionRoute };
+
+export function readPage(hash: string): Page {
+  const match = /^#\/sessions\/([^/?]+)\/([^/?]+)(?:\?(.*))?$/.exec(hash);
+  let session: SessionRoute | undefined;
+  if (match) {
+    try {
+      session = { harness: decodeURIComponent(match[1]), id: decodeURIComponent(match[2]) };
+    } catch {
+      return { ...DEFAULT_FILTERS, view: "sessions" };
+    }
+  }
+  const p = new URLSearchParams(match ? match[3] : hash.slice(1));
   const date = (k: string) => (DATE.test(p.get(k) ?? "") ? p.get(k)! : "");
   return {
-    view: pick<View>(p.get("view"), VIEWS, "overview"),
+    session,
+    view: pick<View>(p.get("view"), VIEWS, session ? "sessions" : "overview"),
     from: date("from"),
     to: date("to"),
     host: p.get("host") ?? "",
@@ -40,7 +53,7 @@ function read(): Filters {
   };
 }
 
-function write(f: Filters) {
+export function pageHash(f: Page) {
   const p = new URLSearchParams();
   if (f.view !== "overview") p.set("view", f.view);
   if (f.from) p.set("from", f.from);
@@ -54,10 +67,27 @@ function write(f: Filters) {
   if (f.breakdown !== "model") p.set("by", f.breakdown);
   if (f.payer !== "self") p.set("payer", f.payer);
   if (f.index !== "intelligence") p.set("index", f.index);
-  const hash = p.size ? `#${p}` : "";
+  if (f.session) {
+    const { harness, id } = f.session;
+    return `#/sessions/${encodeURIComponent(harness)}/${encodeURIComponent(id)}?${p}`;
+  }
+  return p.size ? `#${p}` : "";
+}
+
+export function openSession({ harness, id }: SessionRoute) {
+  const page = readPage(location.hash);
+  const next = pageHash({ ...page, session: { harness, id } });
+  // Keep Back one step from the source list across session switches.
+  if (page.session) history.replaceState(history.state, "", next);
+  else history.pushState({ fromList: true }, "", next);
+  window.dispatchEvent(new Event("popstate"));
+}
+
+function write(f: Page) {
+  const hash = pageHash(f);
   if (hash === location.hash) return;
   try {
-    history.replaceState(null, "", hash || location.pathname + location.search);
+    history.replaceState(history.state, "", hash || location.pathname + location.search);
   } catch (error) {
     // WebKit can reject frequent URL updates. The active filters stay in React state.
     if (!(error instanceof DOMException) || !["SecurityError", "QuotaExceededError"].includes(error.name)) throw error;
@@ -68,14 +98,18 @@ export type Update = (patch: Partial<Filters>) => void;
 
 /** Filter and view state that persists in the URL hash. */
 export function useFilters() {
-  const [filters, setFilters] = useState<Filters>(read);
+  const [filters, setFilters] = useState<Page>(() => readPage(location.hash));
   useEffect(() => write(filters), [filters]);
   useEffect(() => {
-    const onHash = () => setFilters(read());
+    const onHash = () => setFilters(readPage(location.hash));
     addEventListener("hashchange", onHash);
-    return () => removeEventListener("hashchange", onHash);
+    addEventListener("popstate", onHash);
+    return () => {
+      removeEventListener("hashchange", onHash);
+      removeEventListener("popstate", onHash);
+    };
   }, []);
-  const update: Update = (patch) => setFilters((f) => ({ ...f, ...patch }));
+  const update: Update = (patch) => setFilters((f) => ({ ...f, ...patch, session: undefined }));
   const reset = () => setFilters((f) => ({ ...DEFAULT_FILTERS, view: f.view }));
   return [filters, update, reset] as const;
 }

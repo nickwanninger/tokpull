@@ -36,45 +36,47 @@ export function TokenMix({ filters: f, rows }: { filters: Filters; rows: Timelin
             />
           ))}
         </div>
-        <table className="w-full text-xs">
-          <thead className="text-[10px] text-muted-foreground uppercase">
-            <tr>
-              <th className="pb-1 text-left font-medium">Category</th>
-              <th className="pb-1 text-right font-medium">Tokens</th>
-              <th className="pb-1 text-right font-medium">Share</th>
-              <th className="pb-1 text-right font-medium">Known cost</th>
-            </tr>
-          </thead>
-          <tbody className="tabular font-mono">
-            {TOKEN_FIELDS.map((k) => (
-              <tr key={k} className="border-t">
-                <td className="py-1 font-sans">
-                  <span className="flex items-center gap-1.5">
-                    <Swatch color={TOKEN_COLORS[k]} />
-                    {TOKEN_LABELS[k]}
-                  </span>
-                </td>
-                <td className="py-1 text-right" title={count(totals[k])}>
-                  {compact(totals[k])}
-                </td>
-                <td className="py-1 text-right text-muted-foreground">{total ? ((totals[k] / total) * 100).toFixed(1) : "0.0"}%</td>
-                <td className="py-1 text-right">
-                  {inferred && "≈ "}
-                  {money(costs[k])}
-                  {partial && " *"}
-                </td>
+        <div className="overflow-x-auto">
+          <table className="inset-table w-full text-xs">
+            <thead className="text-muted-foreground">
+              <tr>
+                <th className="text-left font-medium">Category</th>
+                <th className="text-right font-medium">Tokens</th>
+                <th className="text-right font-medium">Share</th>
+                <th className="text-right font-medium">Known cost</th>
               </tr>
-            ))}
-            {Math.abs(costs.unallocated) > 1e-9 && (
-              <tr className="border-t">
-                <td className="py-1 font-sans text-muted-foreground">Unallocated</td>
-                <td />
-                <td />
-                <td className="py-1 text-right">{money(costs.unallocated)}</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="tabular">
+              {TOKEN_FIELDS.map((k) => (
+                <tr key={k} className="border-t">
+                  <td className="font-sans">
+                    <span className="flex items-center gap-1.5">
+                      <Swatch className="size-2 shrink-0" color={TOKEN_COLORS[k]} />
+                      {TOKEN_LABELS[k]}
+                    </span>
+                  </td>
+                  <td className="text-right" title={count(totals[k])}>
+                    {compact(totals[k])}
+                  </td>
+                  <td className="text-right text-muted-foreground">{total ? ((totals[k] / total) * 100).toFixed(1) : "0.0"}%</td>
+                  <td className="text-right">
+                    {inferred && "≈ "}
+                    {money(costs[k])}
+                    {partial && " *"}
+                  </td>
+                </tr>
+              ))}
+              {Math.abs(costs.unallocated) > 1e-9 && (
+                <tr className="border-t">
+                  <td className="font-sans text-muted-foreground">Unallocated</td>
+                  <td />
+                  <td />
+                  <td className="text-right">{money(costs.unallocated)}</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </Panel>
   );

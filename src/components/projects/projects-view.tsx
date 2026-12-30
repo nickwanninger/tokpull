@@ -1,5 +1,5 @@
 import { FolderGit2, FolderTree, GitBranch, ListOrdered } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useViewState } from "@/hooks/use-view-state";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -10,8 +10,7 @@ import { compact, count, money } from "@/lib/format";
 import { buildProjects, buildTree, topEntry, type Project } from "@/lib/projects";
 import { Empty, Panel, Swatch } from "@/components/dashboard/panel";
 import { SessionTable } from "@/components/sessions/session-table";
-import { TranscriptSheet } from "@/components/sessions/transcript-sheet";
-import type { SessionRow } from "@/lib/types";
+import { openSession } from "@/lib/state";
 import { ProjectIcicle } from "./project-icicle";
 import { ProjectSpendChart } from "./project-spend-chart";
 import { type Metric, metricOf, type Selection, selects } from "./types";
@@ -185,8 +184,6 @@ function ProjectRanking({ ds, projects, metric, onSelect }: { ds: Dataset; proje
 }
 
 function ProjectDetail({ ds, filters, project: p, onClear }: { ds: Dataset; filters: Filters; project: Project; onClear: () => void }) {
-  const [open, setOpen] = useState<SessionRow>();
-  const closeTranscript = useCallback(() => setOpen(undefined), []);
   const models = [...p.models].sort((a, b) => b[1] - a[1]);
   const max = Math.max(1e-9, ...models.map(([, v]) => Math.abs(v)));
   return (
@@ -243,9 +240,8 @@ function ProjectDetail({ ds, filters, project: p, onClear }: { ds: Dataset; filt
         </div>
       </div>
       <div className="-mx-4 mt-3 border-t">
-        <SessionTable ds={ds} sessions={p.sessions} mode={filters.cost} compact onOpen={setOpen} />
+        <SessionTable ds={ds} sessions={p.sessions} mode={filters.cost} compact onOpen={openSession} />
       </div>
-      {open && <TranscriptSheet ds={ds} session={open} mode={filters.cost} onClose={closeTranscript} />}
     </Panel>
   );
 }

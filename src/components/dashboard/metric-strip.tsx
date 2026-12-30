@@ -2,7 +2,6 @@ import { ArrowDownRight, ArrowUpRight, TriangleAlert } from "lucide-react";
 import { COST_LABELS, previousRange, sessionCount, spendOf, sum, tokenSum, type Dataset, type Filters } from "@/lib/aggregate";
 import { count, money } from "@/lib/format";
 import type { TimelinePoint } from "@/lib/types";
-import { cn } from "@/lib/utils";
 
 function Delta({ cur, prev, label }: { cur: number; prev: number; label: string }) {
   if (!prev) return null;
@@ -11,9 +10,9 @@ function Delta({ cur, prev, label }: { cur: number; prev: number; label: string 
   const up = change > 0;
   const Icon = up ? ArrowUpRight : ArrowDownRight;
   return (
-    <span className="inline-flex items-center gap-0.5 text-muted-foreground" title={`vs ${label}`}>
-      <Icon className={cn("size-3", up ? "text-foreground" : "text-muted-foreground")} />
-      <span className="tabular font-mono">{Math.abs(change * 100).toFixed(0)}%</span>
+    <span className="inline-flex items-center gap-0.5 rounded bg-muted px-1 py-0.5 text-foreground" title={`vs ${label}`}>
+      <Icon className="size-3" />
+      <span className="tabular">{Math.abs(change * 100).toFixed(0)}%</span>
     </span>
   );
 }
@@ -31,9 +30,10 @@ function Tile({
   delta?: React.ReactNode;
   badge?: string;
 }) {
+  const [whole, fraction] = value.split(".");
   return (
-    <div className="flex min-w-0 flex-col gap-1 bg-background px-4 py-3">
-      <div className="flex items-center gap-2 text-[10px] font-medium tracking-wider text-muted-foreground uppercase">
+    <div className="flex min-w-0 flex-col gap-1 px-3 py-2">
+      <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
         {label}
         {badge && (
           <span className="inline-flex items-center gap-1 rounded-sm bg-warning-surface px-1 py-px text-[10px] tracking-normal text-warning normal-case">
@@ -42,7 +42,9 @@ function Tile({
           </span>
         )}
       </div>
-      <div className="tabular truncate font-mono text-xl font-semibold tracking-tight">{value}</div>
+      <div title={value} className="tabular truncate text-[22px] font-medium tracking-tight">
+        {whole}{fraction && <span className="text-muted-foreground">.{fraction}</span>}
+      </div>
       <div className="flex items-center justify-between gap-2 truncate text-[11px] text-muted-foreground">
         <span className="truncate">{foot}</span>
         {delta}
@@ -68,7 +70,7 @@ export function MetricStrip({ ds, filters: f, rows }: { ds: Dataset; filters: Fi
   const models = new Set(rows.map((p) => p.model).filter((m) => m !== "[allocation adjustment]")).size;
 
   return (
-    <div className="grid grid-cols-2 gap-px border-b bg-border sm:grid-cols-3 2xl:grid-cols-6">
+    <div className="grid shrink-0 grid-cols-2 gap-y-2 px-2 pt-4 xl:px-3 sm:grid-cols-3 2xl:grid-cols-6">
       <Tile
         label="Known spend"
         value={money(sum(rows, spend))}

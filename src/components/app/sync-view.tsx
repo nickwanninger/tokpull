@@ -109,13 +109,13 @@ function ReportDetail({ report }: { report: RunReport }) {
         </div>
       )}
       {report.sources.length > 0 && (
-        <table className="w-full text-xs">
-          <thead className="text-[10px] tracking-wider text-muted-foreground uppercase">
+        <table className="inset-table w-full text-xs">
+          <thead className="text-muted-foreground">
             <tr>
-              <th className="py-1 text-left font-medium">Source</th>
-              <th className="py-1 text-left font-medium">Result</th>
-              <th className="py-1 text-right font-medium">Changes</th>
-              <th className="py-1 text-right font-medium">Time</th>
+              <th className="text-left font-medium">Source</th>
+              <th className="text-left font-medium">Result</th>
+              <th className="text-right font-medium">Changes</th>
+              <th className="text-right font-medium">Time</th>
             </tr>
           </thead>
           <tbody>

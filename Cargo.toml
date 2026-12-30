@@ -11,3 +11,10 @@ license = "MIT"
 lto = true
 codegen-units = 1
 strip = true
+
+# Local installs reuse compiled code when the embedded dashboard changes.
+[profile.local]
+inherits = "release"
+lto = "off"
+codegen-units = 16
+incremental = true
