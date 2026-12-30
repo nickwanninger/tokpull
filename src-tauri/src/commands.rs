@@ -126,7 +126,10 @@ pub fn sync_status(core: CoreState) -> Status {
 }
 
 #[tauri::command]
-pub fn show_dashboard(app: AppHandle) {
+pub fn show_dashboard(app: AppHandle, settings: Option<bool>) {
+    if settings == Some(true) {
+        let _ = app.emit("config://open-settings", ());
+    }
     crate::popover::hide(&app);
     crate::show_main(&app);
 }
