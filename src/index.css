@@ -5,9 +5,9 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Theme tokens. shadcn components read the semantic names; charts read the
- * --series-* slots. Series steps come from the dataviz reference palette and
- * have separate light and dark values.
+ * Theme tokens. shadcn components read the semantic names; charts and the
+ * sidebar read the shared --palette-* colors. Chart series map to the first
+ * eight palette colors. Each palette color has a light and a dark value.
  */
 :root {
   --radius: 0.625rem;
@@ -35,15 +35,30 @@
   --warning-surface: oklch(0.96 0.05 85);
   --good: oklch(0.55 0.13 150);
 
-  --series-1: #287aff;
-  --series-2: #eb6834;
-  --series-3: #1baf7a;
-  --series-4: #eda100;
-  --series-5: #e87ba4;
-  --series-6: #008300;
-  --series-7: #6250d6;
-  --series-8: #e34948;
-  --series-other: #9a9aa3;
+  --palette-blue: #137ddd;
+  --palette-orange: #ee560e;
+  --palette-green: #049866;
+  --palette-amber: #c67d10;
+  --palette-rose: #d63f70;
+  --palette-teal: #108794;
+  --palette-violet: #8038e6;
+  --palette-red: #d54b39;
+  --palette-indigo: #5663da;
+  --palette-jade: #158878;
+  --palette-cobalt: #215af4;
+  --palette-steel: #3279aa;
+  --palette-azure: #3773d6;
+  --palette-slate: #687485;
+
+  --series-1: var(--palette-blue);
+  --series-2: var(--palette-orange);
+  --series-3: var(--palette-green);
+  --series-4: var(--palette-amber);
+  --series-5: var(--palette-rose);
+  --series-6: var(--palette-teal);
+  --series-7: var(--palette-violet);
+  --series-8: var(--palette-red);
+  --series-other: var(--palette-slate);
   --series-lightness: 0.62;
   --grid: #e7e7e7;
   --seq-0: oklch(0.95 0.004 260);
@@ -87,15 +102,20 @@
   --warning-surface: oklch(0.3 0.06 75);
   --good: oklch(0.72 0.15 150);
 
-  --series-1: #539aff;
-  --series-2: #d95926;
-  --series-3: #199e70;
-  --series-4: #c98500;
-  --series-5: #d55181;
-  --series-6: #0ca30c;
-  --series-7: #9085e9;
-  --series-8: #e66767;
-  --series-other: #6b6b75;
+  --palette-blue: #2e8be9;
+  --palette-orange: #ec5817;
+  --palette-green: #1e9e6c;
+  --palette-amber: #c97f13;
+  --palette-rose: #df4c79;
+  --palette-teal: #1e97a5;
+  --palette-violet: #9461f3;
+  --palette-red: #df5643;
+  --palette-indigo: #6878ee;
+  --palette-jade: #209a89;
+  --palette-cobalt: #427bff;
+  --palette-steel: #428dc3;
+  --palette-azure: #4883e5;
+  --palette-slate: #7b8799;
   --series-lightness: 0.68;
   --grid: var(--border);
   --seq-0: var(--muted);

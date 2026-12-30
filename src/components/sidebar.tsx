@@ -23,20 +23,20 @@ import { isNative } from "@/lib/native";
 import { cn } from "@/lib/utils";
 
 export const VIEW_META: Record<View, { label: string; icon: LucideIcon; color: string }> = {
-  overview: { label: "Overview", icon: LayoutDashboard, color: "#137ddd" },
-  projects: { label: "Projects", icon: FolderGit2, color: "#c67d10" },
-  sessions: { label: "Sessions", icon: History, color: "#5663da" },
-  hosts: { label: "Hosts", icon: Server, color: "#108794" },
-  models: { label: "Models", icon: Boxes, color: "#215af4" },
-  prices: { label: "API Prices", icon: Receipt, color: "#ee560e" },
-  "what-if": { label: "What If", icon: Calculator, color: "#049866" },
-  benchmarks: { label: "Benchmarks", icon: Trophy, color: "#8038e6" },
-  activity: { label: "Activity", icon: Activity, color: "#d63f70" },
-  tools: { label: "Tools", icon: Wrench, color: "#3279aa" },
-  limits: { label: "Limits", icon: Gauge, color: "#d54b39" },
-  data: { label: "Data status", icon: ShieldCheck, color: "#158878" },
-  sync: { label: "Sync", icon: RefreshCw, color: "#3773d6" },
-  settings: { label: "Settings", icon: Settings, color: "#687485" },
+  overview: { label: "Overview", icon: LayoutDashboard, color: "var(--palette-blue)" },
+  projects: { label: "Projects", icon: FolderGit2, color: "var(--palette-amber)" },
+  sessions: { label: "Sessions", icon: History, color: "var(--palette-indigo)" },
+  hosts: { label: "Hosts", icon: Server, color: "var(--palette-teal)" },
+  models: { label: "Models", icon: Boxes, color: "var(--palette-cobalt)" },
+  prices: { label: "API Prices", icon: Receipt, color: "var(--palette-orange)" },
+  "what-if": { label: "What If", icon: Calculator, color: "var(--palette-green)" },
+  benchmarks: { label: "Benchmarks", icon: Trophy, color: "var(--palette-violet)" },
+  activity: { label: "Activity", icon: Activity, color: "var(--palette-rose)" },
+  tools: { label: "Tools", icon: Wrench, color: "var(--palette-steel)" },
+  limits: { label: "Limits", icon: Gauge, color: "var(--palette-red)" },
+  data: { label: "Data status", icon: ShieldCheck, color: "var(--palette-jade)" },
+  sync: { label: "Sync", icon: RefreshCw, color: "var(--palette-azure)" },
+  settings: { label: "Settings", icon: Settings, color: "var(--palette-slate)" },
 };
 
 /** Views that do not read the usage database. */
@@ -66,7 +66,7 @@ export function Sidebar({
   onSyncNow?: () => void;
   syncRunning?: boolean;
 }) {
-  const item = (Icon: LucideIcon, label: string, onClick: () => void, active = false, badge?: number, trailing?: ReactNode, color = "#687485") => {
+  const item = (Icon: LucideIcon, label: string, onClick: () => void, active = false, badge?: number, trailing?: ReactNode, color = "var(--palette-slate)") => {
     const button = (
       <button
         type="button"

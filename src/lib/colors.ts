@@ -1,6 +1,6 @@
-// Categorical slots from the dataviz reference palette, light / dark steps.
-// Color follows the entity: model slots come from all-time spend rank, so a
-// filter never repaints a model.
+// Categorical slots from the shared palette in index.css. The sidebar uses the
+// same palette colors. Color follows the entity: model slots come from all-time
+// spend rank, so a filter never repaints a model.
 export const SLOTS = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => `var(--series-${i})`);
 export const OTHER = "var(--series-other)";
 
