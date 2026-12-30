@@ -1,5 +1,5 @@
 import { Database as DatabaseIcon, Download, PanelLeftClose, PanelLeftOpen, Play, RefreshCw } from "lucide-react";
-import { Component, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FilterBar } from "@/components/dashboard/filter-bar";
 import { LimitsView } from "@/components/dashboard/limits";
 import { MetricStrip } from "@/components/dashboard/metric-strip";
@@ -144,6 +144,12 @@ function Dashboard({ ds, info, onInfoChanged, loadError, startupError }: {
   startupError?: string;
 }) {
   const [filters, update, reset] = useFilters();
+  const openSettings = useEffectEvent(() => update({ view: "settings" }));
+  useEffect(() => {
+    if (!isNative) return;
+    const off = native.onOpenSettings(() => openSettings());
+    return () => { void off.then((unlisten) => unlisten()); };
+  }, []);
   const [theme, setTheme] = useTheme();
   const [collapsed, setCollapsed] = useState(() => {
     try {

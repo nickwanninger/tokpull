@@ -23,6 +23,8 @@ The build is not signed. To open an unsigned build the first time, right-click t
 
 ## Use
 
+- Press **⌘,** (Command–comma) to open Settings from the dashboard or the menu bar popover.
+- Press **⌘+** or **⌘=** to zoom in, **⌘−** to zoom out, and **⌘0** to reset to 100%. Each step changes the zoom by 10 percentage points from 50% to 200%. The dashboard keeps its zoom level after you quit. The menu bar popover stays at 100%.
 - Drag the open area of the title bar to move the window. Use the sidebar to switch views. Use the sidebar button to collapse the sidebar. Choose **Light**, **Dark**, or **System** at the bottom of the sidebar.
 - Closing the window keeps the app in the menu bar; syncs continue.
 - View controls keep their values when you switch pages or hide the dashboard. For example, Benchmarks keeps your axes, model selection, and zoom until you quit the app.

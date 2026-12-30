@@ -1,10 +1,15 @@
 /** The bridge to the desktop shell. In a plain browser (`bun run dev`) it is absent. */
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow, type Theme } from "@tauri-apps/api/window";
 import type { PriceCatalog } from "./api-prices";
 
 export const isNative = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+export function setPageZoom(factor: number) {
+  return getCurrentWebview().setZoom(factor);
+}
 
 export type Mode = "pull" | "summarize_only" | "reload_benchmarks";
 export type Level = "detail" | "info" | "warn" | "error";
@@ -166,7 +171,8 @@ export const native = {
   readSessionFile: (source: string, path: string) => invoke<ArrayBuffer>("read_session_file", { source, path }),
   todaySummary: () => invoke<TodaySummary | null>("today_summary"),
   syncStatus: () => invoke<Status>("sync_status"),
-  showDashboard: () => invoke<void>("show_dashboard"),
+  showDashboard: (settings = false) => invoke<void>("show_dashboard", { settings }),
+  onOpenSettings: (fn: () => void) => listen("config://open-settings", fn),
   hidePopover: () => invoke<void>("hide_popover"),
   resizePopover: (height: number) => invoke<void>("resize_popover", { height }),
   onPopoverShown: (fn: () => void): Promise<UnlistenFn> => listen("popover://shown", () => fn()),
