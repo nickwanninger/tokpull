@@ -3,6 +3,7 @@ import { fmtDate, localDate } from "./format";
 import type { UsageDb } from "./usage-db";
 import {
   TOKEN_FIELDS,
+  type CacheUsage,
   type Costed,
   type SummaryMetadata,
   type TimelinePoint,
@@ -87,6 +88,33 @@ export const sessionCount = (rows: TimelinePoint[]) =>
 export const tokenSum = (rows: { tokens: Record<TokenField, number> }[]) =>
   Object.fromEntries(TOKEN_FIELDS.map((f) => [f, sum(rows, (p) => p.tokens[f])])) as Record<TokenField, number>;
 
+export function cacheHitRates(buckets: Bucket<CacheUsage>[]) {
+  let totalRead = 0;
+  let totalPrompt = 0;
+  const periods = buckets.map(({ date, rows }) => {
+    const counts = new Map<string, { read: number; prompt: number }>();
+    for (const { model, tokens } of rows) {
+      const prompt = tokens.input + tokens.cache_read + tokens.cache_write;
+      totalRead += tokens.cache_read;
+      totalPrompt += prompt;
+      const count = counts.get(model) ?? { read: 0, prompt: 0 };
+      count.read += tokens.cache_read;
+      count.prompt += prompt;
+      counts.set(model, count);
+    }
+
+    const rates = new Map<string, number>();
+    for (const [model, { read, prompt }] of counts) {
+      if (prompt > 0) {
+        rates.set(model, (read / prompt) * 100);
+      }
+    }
+    return { date, rates };
+  });
+
+  return { periods, overall: totalPrompt > 0 ? (totalRead / totalPrompt) * 100 : null };
+}
+
 export function bucketOf(d: string, grain: Grain): string {
   if (grain === "month") return d.slice(0, 7) + "-01";
   if (grain === "week") {
@@ -108,6 +136,42 @@ export const rangeOf = (f: Filters, ds: DateBounds) => ({
   start: f.from && f.from > ds.first ? f.from : ds.first,
   end: f.to && f.to < ds.last ? f.to : ds.last,
 });
+
+export function cacheHitBuckets(rows: CacheUsage[], filters: Filters, bounds: DateBounds, readHourly?: () => CacheUsage[]) {
+  const { start, end } = rangeOf(filters, bounds);
+  const hourMs = 3_600_000;
+  const dayMs = 24 * hourMs;
+  const pointLimit = 35;
+  const startMs = Date.parse(start);
+  const endMs = Date.parse(end);
+  const days = (endMs - startMs) / dayMs + 1;
+  const buckets: (Bucket<CacheUsage> & { end: string })[] = [];
+  if (!Number.isFinite(days) || days <= 0) {
+    return { buckets, hoursPerPoint: 24 };
+  }
+
+  const hourlyWidth = Math.ceil((days * 24) / pointLimit);
+  const hourlyRows = hourlyWidth < 24 ? readHourly?.() ?? [] : [];
+  const hourly = hourlyRows.length > 0;
+  const hoursPerPoint = hourly ? hourlyWidth : Math.ceil(days / pointLimit) * 24;
+  const widthMs = hoursPerPoint * hourMs;
+  const endExclusive = endMs + dayMs;
+  const label = (ms: number) => new Date(ms).toISOString().slice(0, hourly ? 24 : 10);
+  for (let first = startMs; first < endExclusive; first += widthMs) {
+    const last = Math.min(first + widthMs, endExclusive) - (hourly ? 0 : dayMs);
+    buckets.push({ date: label(first), end: label(last), rows: [] });
+  }
+
+  for (const row of hourly ? hourlyRows : rows) {
+    if (row.date && row.date >= start && row.date <= end) {
+      const time = Date.parse(row.date) + (hourly ? (row.hour ?? 0) * hourMs : 0);
+      const index = Math.floor((time - startMs) / widthMs);
+      buckets[index].rows.push(row);
+    }
+  }
+
+  return { buckets, hoursPerPoint };
+}
 
 /** Dated rows per bucket. Empty buckets inside the range stay as zero. */
 export function groups<T extends { date: string | null }>(rows: T[], f: Filters, ds: DateBounds, grain = f.grain): Bucket<T>[] {

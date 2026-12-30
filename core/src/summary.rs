@@ -107,6 +107,7 @@ pub struct Obs {
     pub cost: Option<Decimal>,
     pub session: Session,
     pub date: Option<String>,
+    hour: Option<u32>,
     pub aggregate: bool,
     /// `None` when the service value is not a string; estimates then fail.
     pub service: Option<String>,
@@ -212,6 +213,13 @@ pub fn host_name(source: &str) -> String {
         source.to_string()
     } else {
         stripped.into_owned()
+    }
+}
+
+fn session_host(info: &HashMap<Session, Info>, session: &Session) -> String {
+    match info.get(session).and_then(|item| item.sources.iter().next()) {
+        Some(source) => host_name(source),
+        None => "unknown".into(),
     }
 }
 
@@ -457,6 +465,7 @@ impl Scan<'_> {
             cost,
             session: session.clone(),
             date: date.clone(),
+            hour: self.stamp.map(|stamp| self.zone.hour_of(&stamp)),
             aggregate: snapshot,
             service: service_value,
             fast_speed: as_str(usage.get("speed")) == Some("fast"),
@@ -637,6 +646,7 @@ pub fn build_summary(input: SummaryInput) -> Result<Value, String> {
             }
         }
     }
+    let cache_hourly = hourly_cache(&scan);
     scan.observations.retain(|_, item| !item.removed);
     for (sid, snapshot) in &selected {
         for (raw_model, usage) in &snapshot.usage {
@@ -668,7 +678,31 @@ pub fn build_summary(input: SummaryInput) -> Result<Value, String> {
         }
     }
 
-    finish(scan, input.subscriptions, pricing, selected, audits, affected, limits.into_values().collect(), output)
+    let mut summary = finish(scan, input.subscriptions, pricing, selected, audits, affected, limits.into_values().collect(), output)?;
+    summary["cache_hourly"] = cache_hourly.into();
+    Ok(summary)
+}
+
+fn hourly_cache(scan: &Scan<'_>) -> Vec<Value> {
+    let mut hours = BTreeMap::new();
+    for item in scan.observations.values() {
+        let (Some(date), Some(hour)) = (&item.date, item.hour) else { continue };
+        // Claude messages keep their original hour when snapshots cover their usage.
+        if item.aggregate || (item.removed && item.session.0 != "claude") {
+            continue;
+        }
+        let [input, _, read, write] = item.tokens;
+        if input + read + write <= 0 {
+            continue;
+        }
+        let key = (date, hour, &item.session.0, session_host(&scan.info, &item.session), &item.model);
+        add(hours.entry(key).or_insert([0; 4]), &item.tokens);
+    }
+
+    hours.into_iter().map(|((date, hour, harness, host, model), [input, _, read, write])| {
+        json!({"date": date, "hour": hour, "harness": harness, "host": host, "model": model,
+               "input_tokens": input, "cache_read_tokens": read, "cache_write_tokens": write})
+    }).collect()
 }
 
 fn scan_file(scan: &mut Scan, output: &Path, folder: &str, path: &Path) {
@@ -1266,6 +1300,7 @@ fn reconcile_claude(scan: &mut Scan) -> (Selected, Vec<Value>, Affected) {
                         cost: None,
                         session: ("claude".into(), sid.clone()),
                         date: None,
+                        hour: None,
                         aggregate: false,
                         service: Some("standard".into()),
                         fast_speed: false,
@@ -1423,12 +1458,7 @@ fn finish(
     output: &Path,
 ) -> Result<Value, String> {
     let info = &scan.info;
-    let host_of = |session: &Session| -> String {
-        match info.get(session).and_then(|i| i.sources.iter().next()) {
-            Some(source) => host_name(source),
-            None => "unknown".into(),
-        }
-    };
+    let host_of = |session: &Session| session_host(info, session);
     let mut models: BTreeMap<String, ModelRow> = BTreeMap::new();
     let mut timeline: HashMap<(Option<String>, String, String, String), Point> = HashMap::new();
     let mut session_rows: HashMap<Session, SessionRow> = HashMap::new();

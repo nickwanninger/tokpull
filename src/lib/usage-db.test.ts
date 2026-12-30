@@ -18,6 +18,26 @@ async function withDb(sql: string, testDb: (db: UsageDb) => void) {
   }
 }
 
+test("SQLite groups hourly cache counts in the selected scope", async () => {
+  await withDb(`
+    INSERT INTO cache_hourly VALUES
+      ('2026-01-05', 10, 'local', 'pi', 'small', 1, 8, 1),
+      ('2026-01-05', 10, 'remote', 'pi', 'small', 2, 7, 1),
+      ('2026-01-05', 11, 'local', 'pi', 'small', 0, 4, 0),
+      ('2026-01-06', 10, 'local', 'pi', 'small', 9, 0, 1);
+  `, (db) => {
+    const filters = { ...DEFAULT_FILTERS, to: "2026-01-05", model: "small", harness: "pi" };
+    expect(db.hourlyCacheUsage(filters)).toEqual([
+      { date: "2026-01-05", model: "small", hour: 10, tokens: { input: 3, cache_read: 15, cache_write: 2 } },
+      { date: "2026-01-05", model: "small", hour: 11, tokens: { input: 0, cache_read: 4, cache_write: 0 } },
+    ]);
+    expect(db.hourlyCacheUsage({ ...filters, host: "remote" })[0]?.tokens.cache_read).toBe(7);
+  });
+  await withDb("DROP TABLE cache_hourly", (db) => {
+    expect(db.hourlyCacheUsage(DEFAULT_FILTERS)).toEqual([]);
+  });
+});
+
 test("SQLite groups spend by date for the selected session keys", async () => {
   await withDb(`
     INSERT INTO session_daily_spend VALUES

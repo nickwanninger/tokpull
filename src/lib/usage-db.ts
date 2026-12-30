@@ -1,7 +1,7 @@
 import type { Database, SqlValue } from "sql.js";
 import type { Filters } from "./aggregate";
 import type {
-  ActivityPoint, Audit, BenchmarkModel, Benchmarks, LimitRow, ModelSpendPoint, ModelSummary, Scoped,
+  ActivityPoint, Audit, BenchmarkModel, Benchmarks, CacheUsage, LimitRow, ModelSpendPoint, ModelSummary, Scoped,
   SessionRow, SubscriptionPeriod, SummaryMetadata, ThinkingPoint, TimelinePoint, Tokens, ToolPoint,
 } from "./types";
 
@@ -234,6 +234,20 @@ export class UsageDb {
     return this.records<{ date: string; spend: number }>(`
       SELECT r.date, SUM(${spend("r")}) AS spend FROM usage_daily r ${where} GROUP BY r.date ORDER BY r.date
     `, { ...params, $cost: f.cost });
+  }
+
+  hourlyCacheUsage(f: Scope): CacheUsage[] {
+    if (!this.query("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'cache_hourly'").length) {
+      return [];
+    }
+
+    const { where, params } = whereScope({ ...f, undated: false });
+    type Row = { date: string; model: string; hour: number } & CacheUsage["tokens"];
+    return this.records<Row>(`
+      SELECT date, model, hour, SUM(input_tokens) AS input,
+        SUM(cache_read_tokens) AS cache_read, SUM(cache_write_tokens) AS cache_write
+      FROM cache_hourly r ${where} GROUP BY date, model, hour
+    `, params).map(({ date, model, hour, ...tokens }) => ({ date, model, hour, tokens }));
   }
 
   hourlySpend(f: SpendScope) {

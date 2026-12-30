@@ -7,8 +7,7 @@ export interface TipSeries {
 }
 
 /**
- * Dense tooltip for stacked charts: rows sorted by value, zeros omitted,
- * total last. Recharts passes `active`, `payload`, and `label`.
+ * Chart tooltip with rows sorted by value and an optional total.
  */
 export function StackTooltip({
   active,
@@ -17,6 +16,7 @@ export function StackTooltip({
   format,
   title,
   total = true,
+  showZero = false,
 }: {
   active?: boolean;
   payload?: { payload: Record<string, unknown> }[];
@@ -24,12 +24,14 @@ export function StackTooltip({
   format: (n: number) => string;
   title: (row: Record<string, unknown>) => string;
   total?: boolean;
+  showZero?: boolean;
 }) {
   if (!active || !payload?.length) return null;
   const row = payload[0].payload;
   const items = series
-    .map((s) => ({ ...s, value: Number(row[s.key] ?? 0) }))
-    .filter((s) => s.value !== 0)
+    .filter((s) => row[s.key] != null)
+    .map((s) => ({ ...s, value: Number(row[s.key]) }))
+    .filter((s) => showZero || s.value !== 0)
     .sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
   const sum = items.reduce((a, s) => a + s.value, 0);
   return (

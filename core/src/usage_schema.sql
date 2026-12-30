@@ -132,6 +132,18 @@ CREATE TABLE activity_hourly (
     requests INTEGER NOT NULL
 );
 
+CREATE TABLE cache_hourly (
+    date TEXT NOT NULL,
+    hour INTEGER NOT NULL CHECK (hour BETWEEN 0 AND 23),
+    host TEXT NOT NULL,
+    harness TEXT NOT NULL,
+    model TEXT NOT NULL,
+    input_tokens INTEGER NOT NULL,
+    cache_read_tokens INTEGER NOT NULL,
+    cache_write_tokens INTEGER NOT NULL,
+    PRIMARY KEY (date, hour, host, harness, model)
+) WITHOUT ROWID;
+
 CREATE TABLE limit_samples (
     observed_at TEXT NOT NULL,
     harness TEXT NOT NULL,

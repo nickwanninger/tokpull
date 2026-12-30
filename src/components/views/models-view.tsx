@@ -5,6 +5,7 @@ import { groups, spendOf, sum, type Bucket, type Dataset, type Filters, type Mod
 import { bucketLabel, compact, count, money } from "@/lib/format";
 import type { Update } from "@/lib/state";
 import type { TimelinePoint } from "@/lib/types";
+import { CacheHitChart } from "@/components/dashboard/cache-hit-chart";
 import { StackTooltip } from "@/components/dashboard/chart-tooltip";
 import { ModelLedger } from "@/components/dashboard/model-ledger";
 import { Empty, Legend, Panel, Swatch } from "@/components/dashboard/panel";
@@ -30,6 +31,7 @@ export function ModelsView({
     <>
       <ModelShare ds={ds} filters={f} rows={rows} update={update} />
       <Efficiency ds={ds} filters={f} models={models} />
+      <CacheHitChart ds={ds} filters={f} rows={rows} update={update} />
       <TokenMix filters={f} rows={rows} />
       <TokenVolume filters={f} buckets={buckets} update={update} />
       <ModelLedger ds={ds} filters={f} models={models} buckets={buckets} update={update} />

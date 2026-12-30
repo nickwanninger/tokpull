@@ -132,6 +132,12 @@ fn insert_usage(db: &Connection, summary: &Value) -> rusqlite::Result<()> {
         rows("tool_timeline"),
     )?;
     insert(db, "activity_hourly", &["date", "harness", "model", "host", "hour", "requests"], rows("activity"))?;
+    insert(
+        db,
+        "cache_hourly",
+        &["date", "hour", "host", "harness", "model", "input_tokens", "cache_read_tokens", "cache_write_tokens"],
+        rows("cache_hourly"),
+    )?;
     Ok(())
 }
 

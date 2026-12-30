@@ -19,6 +19,13 @@ export interface Costed {
 
 export type ModelSpendPoint = Pick<Scoped, "date" | "model"> & Costed;
 
+export interface CacheUsage {
+  date: string | null;
+  model: string;
+  hour?: number;
+  tokens: Pick<Tokens, "input" | "cache_read" | "cache_write">;
+}
+
 export interface TimelinePoint extends Scoped, Costed {
   tokens: Tokens;
   session_ids: string[];
