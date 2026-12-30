@@ -147,7 +147,7 @@ export function TodayApp() {
 
   return (
     <div ref={root} className="p-px">
-      <div className="flex flex-col gap-4 overflow-hidden rounded-xl border bg-popover p-4 text-popover-foreground">
+      <div className="card-gradient flex flex-col gap-4 overflow-hidden rounded-xl border bg-popover p-4 text-popover-foreground">
         {summary ? (
           <>
             <Totals label={`Today · ${todayLabel}`} totals={summary.today} />

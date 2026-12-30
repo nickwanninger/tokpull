@@ -15,6 +15,7 @@
   --background: #fff;
   --foreground: #191919;
   --card: oklch(1 0 0);
+  --card-gradient: linear-gradient(150deg, #ffffff 0%, #f7f7f7 55%, #f0f0f0 100%);
   --card-foreground: var(--foreground);
   --popover: oklch(1 0 0);
   --popover-foreground: var(--foreground);
@@ -66,6 +67,7 @@
   --background: #121212;
   --foreground: #e9e9e9;
   --card: #151515;
+  --card-gradient: linear-gradient(150deg, #1c1c1c 0%, #111111 55%, #0a0a0a 100%);
   --card-foreground: var(--foreground);
   --popover: #1b1b1b;
   --popover-foreground: var(--foreground);
@@ -193,6 +195,10 @@
 
 .sidebar-color[aria-current="page"] {
   background-image: linear-gradient(155deg, rgb(0 0 0 / 18%), rgb(0 0 0 / 32%));
+}
+
+.card-gradient {
+  background-image: var(--card-gradient);
 }
 
 .dashboard-grid > .dashboard-card {

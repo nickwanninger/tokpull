@@ -23,7 +23,7 @@ export function Panel({
   children: ReactNode;
 }) {
   return (
-    <section className={cn("dashboard-card flex min-w-0 flex-col bg-card", className)}>
+    <section className={cn("dashboard-card card-gradient flex min-w-0 flex-col bg-card", className)}>
       <header className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3">
         <h2 className="flex items-center gap-1.5 text-sm font-medium tracking-tight">
           {Icon && <Icon className="size-3.5 text-muted-foreground" />}
