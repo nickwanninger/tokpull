@@ -1,9 +1,11 @@
+import type { ReactNode } from "react";
 import { Swatch } from "./panel";
 
 export interface TipSeries {
   key: string;
   label: string;
   color: string;
+  icon?: ReactNode;
 }
 
 /**
@@ -35,13 +37,17 @@ export function StackTooltip({
     .sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
   const sum = items.reduce((a, s) => a + s.value, 0);
   return (
-    <div className="min-w-48 rounded-xl bg-neutral-900 px-3 py-2.5 text-xs text-white shadow-md dark:ring-1 dark:ring-white/15">
+    <div className="dark min-w-48 rounded-xl bg-neutral-900 px-3 py-2.5 text-xs text-white shadow-md ring-1 ring-white/15">
       <div className="mb-1.5 font-medium">{title(row)}</div>
       {items.length === 0 && <div className="text-neutral-300">No usage</div>}
       <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1">
         {items.map((s) => (
           <div key={s.key} className="contents">
-            <Swatch color={s.color} />
+            {s.icon ?? (
+              <span aria-hidden className="inline-flex size-3.5 items-center justify-center">
+                <Swatch color={s.color} className="size-2" />
+              </span>
+            )}
             <span className="max-w-52 truncate text-neutral-300">{s.label}</span>
             <span className="tabular text-right">{format(s.value)}</span>
           </div>

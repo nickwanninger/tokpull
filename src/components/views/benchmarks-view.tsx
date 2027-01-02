@@ -4,7 +4,8 @@ import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 import { ChartContainer, ChartTooltip } from "@/components/ui/chart";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Empty, Panel, Swatch } from "@/components/dashboard/panel";
+import { CreatorIcon, ModelIcon } from "@/components/provider-icon";
+import { Empty, Panel } from "@/components/dashboard/panel";
 import { GrainToggle } from "@/components/dashboard/spend-chart";
 import { groups, rangeOf, spendOf, sum, type Dataset, type Filters } from "@/lib/aggregate";
 import {
@@ -18,7 +19,7 @@ import {
   type Placement,
   type Reason,
 } from "@/lib/benchmarks";
-import { LEVEL_COLORS, LEVELS, OTHER } from "@/lib/colors";
+import { labColor, LEVEL_COLORS, LEVELS, OTHER } from "@/lib/colors";
 import { bucketLabel, money, percent } from "@/lib/format";
 import { native, type AppInfo } from "@/lib/native";
 import type { Update } from "@/lib/state";
@@ -220,7 +221,7 @@ function UsedModels({
                 <tr key={r.model} className="border-t align-top">
                   <td className="max-w-48 px-4 py-1.5">
                     <span className="flex items-center gap-1.5">
-                      <Swatch color={ds.modelColor(r.model)} />
+                      <ModelIcon model={r.model} color={ds.modelColor(r.model)} className="size-3.5" />
                       <span className="truncate">{r.model}</span>
                     </span>
                     {missing.map(([k, v]) => (
@@ -246,7 +247,10 @@ function UsedModels({
                   <td className="max-w-56 px-4 py-1.5 font-sans">
                     {r.alt ? (
                       <span title={`${r.alt.name}: score ${r.alt.scores[index].toFixed(1)}, ${money(r.alt.cost_per_task)} per task`}>
-                        <span className="block truncate">{variantLabel(r.alt)}</span>
+                        <span className="flex items-center gap-1.5">
+                          <CreatorIcon creator={r.alt.creator} color={labColor(r.alt.creator)} className="size-3.5" />
+                          <span className="truncate">{variantLabel(r.alt)}</span>
+                        </span>
                         <span className="text-muted-foreground">
                           {r.alt.scores[index].toFixed(1)} at {money(r.alt.cost_per_task)} (−{percent((1 - r.alt.cost_per_task! / r.cost!) * 100, 0)})
                         </span>

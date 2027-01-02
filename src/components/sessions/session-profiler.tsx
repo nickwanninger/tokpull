@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { ModelIcon } from "@/components/provider-icon";
 import { compact, count, money } from "@/lib/format";
 import type { ProfilePoint } from "@/lib/transcript/profile";
 import { hitLabel } from "./token-mix";
@@ -130,7 +131,10 @@ export function Profiler({ points, viewport, onJump }: {
           <span>Response {index + 1}</span>
           <span>{valueLabel(metric, point[metric])}</span>
         </div>
-        <p className="truncate text-muted-foreground" title={point.turn.model}>{point.turn.model ?? "Assistant"}</p>
+        <p className="flex items-center gap-1.5 truncate text-muted-foreground" title={point.turn.model}>
+          {point.turn.model && <ModelIcon model={point.turn.model} className="size-3.5" fallback={false} />}
+          <span className="truncate">{point.turn.model ?? "Assistant"}</span>
+        </p>
         <p>{point.cost === null ? "Cost unavailable" : `${money(point.cost)} ${usage?.cost == null ? "estimated" : "recorded"}`}</p>
         {usage && <p>{compact(point.prompt)} prompt · {compact(usage.output)} out · {hitLabel(point.cache)} hit</p>}
         {usage && <p>{compact(usage.cache_read)} read · {compact(usage.cache_write)} written to cache</p>}

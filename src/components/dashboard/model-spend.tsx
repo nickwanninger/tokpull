@@ -1,3 +1,4 @@
+import { ModelIcon } from "@/components/provider-icon";
 import type { Update } from "@/lib/state";
 import { ChartBarBig } from "lucide-react";
 import type { Dataset, Filters, ModelRow } from "@/lib/aggregate";
@@ -46,7 +47,10 @@ export function ModelSpend({
                   )}
                   title={`${r.model}\nRecorded ${money(r.recorded)} · Estimated ${money(r.estimated)} · ${compact(r.tokens)} tokens`}
                 >
-                  <span className="truncate font-mono">{r.model}</span>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <ModelIcon model={r.model} color={color} className="size-3.5" />
+                    <span className="truncate font-mono">{r.model}</span>
+                  </span>
                   <span className="model-meter flex h-3.5 overflow-hidden rounded-[3px] bg-muted/50">
                     <span style={{ width: `${width * share}%`, background: color }} />
                     <span style={{ width: `${width * (1 - share)}%`, background: color, opacity: 0.4 }} />

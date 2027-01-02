@@ -15,7 +15,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::money::dollars_f64;
 
 pub const DEFAULT_INCLUDE: [&str; 4] = ["*.json", "*.jsonl", "*.jsonc", "*.ndjson"];
-pub const AGENTS: [&str; 5] = ["claude", "codex", "pi", "hermes", "opencode"];
+pub const AGENTS: [&str; 6] = ["claude", "codex", "pi", "hermes", "opencode", "antigravity"];
 pub const DEFAULT_AGENTS: [&str; 3] = ["claude", "codex", "pi"];
 pub const DATABASE_FORMATS: [&str; 2] = ["hermes", "opencode"];
 
@@ -26,7 +26,15 @@ pub fn agent_path(agent: &str) -> &'static str {
         "pi" => "~/.pi/agent/sessions",
         "hermes" => "~/.hermes/state.db",
         "opencode" => "~/.local/share/opencode/opencode.db",
+        "antigravity" => "~/.gemini/antigravity-cli/brain",
         _ => "",
+    }
+}
+
+pub fn agent_include(agent: &str) -> Option<Vec<String>> {
+    match agent {
+        "antigravity" => Some(vec!["transcript_full.jsonl".into()]),
+        _ => None,
     }
 }
 
@@ -437,7 +445,7 @@ impl Config {
                     port: machine.port,
                     identity_file: machine.identity_file.clone(),
                     format: if DATABASE_FORMATS.contains(&agent.as_str()) { agent.clone() } else { "files".into() },
-                    include: None,
+                    include: agent_include(agent),
                     enabled: machine.enabled,
                 });
             }
@@ -564,7 +572,7 @@ impl Config {
         let mut result = IndexMap::new();
         for (harness, periods) in &self.subscriptions {
             if !AGENTS.contains(&harness.as_str()) {
-                return Err("subscriptions supports only claude, codex, pi, hermes, and opencode".into());
+                return Err("subscriptions supports only claude, codex, pi, hermes, opencode, and antigravity".into());
             }
             let label = format!("subscriptions.{harness}");
             let mut converted = Vec::new();
@@ -658,6 +666,25 @@ mod tests {
         assert_eq!(resolved.pricing.models["gpt-oss:20b"]["output_cost_per_token"], 5e-7);
         let again = Config::from_toml(&config.to_toml().unwrap()).unwrap();
         assert_eq!(again, config);
+    }
+
+    #[test]
+    fn antigravity_agent_defaults() {
+        let config = Config::from_toml(
+            r#"
+            [[machines]]
+            name = "local"
+            agents = ["antigravity"]
+            "#,
+        )
+        .unwrap();
+        let resolved = config.resolve(Path::new("/tmp"), Path::new("/tmp/x/sessions")).unwrap();
+        assert_eq!(resolved.sources.len(), 1);
+        let source = &resolved.sources[0];
+        assert_eq!(source.name, "local-antigravity");
+        assert_eq!(source.format, "files");
+        assert_eq!(source.include, vec!["transcript_full.jsonl"]);
+        assert!(source.path.ends_with(".gemini/antigravity-cli/brain"), "{}", source.path);
     }
 
     #[test]

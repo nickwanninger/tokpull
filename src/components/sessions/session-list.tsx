@@ -1,5 +1,6 @@
 import { Search } from "lucide-react";
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { HarnessIcon, ModelIcon } from "@/components/provider-icon";
 import { Input } from "@/components/ui/input";
 import { spendOf, type Dataset, type Filters } from "@/lib/aggregate";
 import { money } from "@/lib/format";
@@ -62,15 +63,20 @@ export function SessionList({ ds, filters, current, hidden }: {
                 title={`${folder} · ${session.host}\n${session.models.join(", ")}\n${session.id}`}
                 onClick={() => { if (!selected) openSession(session); }}
                 className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left", selected ? "bg-accent" : "hover:bg-foreground/5")}>
-                <span className="grid size-6 shrink-0 place-items-center rounded-md text-xs font-semibold uppercase"
+                <span className="grid size-6 shrink-0 place-items-center rounded-md"
                   style={{ color, background: "color-mix(in srgb, currentColor 12%, transparent)" }}>
-                  {name[0]}
+                  {session.models[0] ? (
+                    <ModelIcon model={session.models[0]} color={color} className="size-3.5" />
+                  ) : (
+                    <HarnessIcon harness={session.harness} color={color} className="size-3.5" />
+                  )}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] font-medium">
                     {name} <span className="font-normal text-muted-foreground">{session.branch}</span>
                   </span>
                   <span className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
+                    <HarnessIcon harness={session.harness} color={color} className="size-3" />
                     <span className="truncate">{session.harness} · {time}</span>
                     <span className="tabular ml-auto">{money(spend(session))}</span>
                   </span>

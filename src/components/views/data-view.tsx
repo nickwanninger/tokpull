@@ -1,4 +1,6 @@
 import { CircleAlert, FileWarning, Receipt, ShieldCheck, Tag } from "lucide-react";
+import type { ReactNode } from "react";
+import { HarnessIcon, ModelIcon } from "@/components/provider-icon";
 import { Badge } from "@/components/ui/badge";
 import type { Dataset } from "@/lib/aggregate";
 import { count, money } from "@/lib/format";
@@ -39,10 +41,18 @@ export function DataView({ ds }: { ds: Dataset }) {
         ))}
       </Panel>
       <Panel title="Unpriced models" icon={Tag} note={`${unpriced.length} models`} className="col-span-12 lg:col-span-4" bodyClassName="p-0">
-        <List rows={unpriced.map(([m, v]) => [m, `${count(v.unpriced_sessions)} of ${count(v.sessions)} sessions`])} empty="Every model has a price" />
+        <List
+          rows={unpriced.map(([m, v]) => ({
+            key: m,
+            label: m,
+            icon: <ModelIcon model={m} color={ds.modelColor(m)} className="size-3.5" />,
+            value: `${count(v.unpriced_sessions)} of ${count(v.sessions)} sessions`,
+          }))}
+          empty="Every model has a price"
+        />
       </Panel>
       <Panel title="Parse errors" icon={FileWarning} note={`${errors.length} files`} className="col-span-12 lg:col-span-4" bodyClassName="p-0">
-        <List rows={errors.map(([file, n]) => [file, `${count(n)} records`])} empty="No parse errors" />
+        <List rows={errors.map(([file, n]) => ({ key: file, label: file, value: `${count(n)} records` }))} empty="No parse errors" />
       </Panel>
       <Panel title="Snapshot discrepancies" icon={CircleAlert} note={`${audits.length} Claude sessions`} className="col-span-12" bodyClassName="p-0">
         <div className="max-h-[28rem] overflow-auto">
@@ -68,7 +78,14 @@ export function DataView({ ds }: { ds: Dataset }) {
                           {type.replaceAll("_", " ")}
                         </Badge>
                       </td>
-                      <td className="px-4 py-1.5">{model ?? "—"}</td>
+                      <td className="px-4 py-1.5">
+                        {model ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            <ModelIcon model={model} color={ds.modelColor(model)} className="size-3.5" />
+                            {model}
+                          </span>
+                        ) : "—"}
+                      </td>
                       <td className="max-w-96 truncate px-4 py-1.5 text-muted-foreground" title={JSON.stringify(rest)}>
                         {JSON.stringify(rest)}
                       </td>
@@ -92,10 +109,12 @@ export function DataView({ ds }: { ds: Dataset }) {
       </Panel>
       <Panel title="Subscription periods" icon={Receipt} note="From tokpull.yaml" className="col-span-12" bodyClassName="p-0">
         <List
-          rows={subs.map((p) => [
-            `${p.name} · ${PAYER_LABELS[p.payer]}`,
-            `${p.monthly_usd === null ? "Unknown fee" : money(p.monthly_usd) + "/mo"} · ${p.outside_dataset ? "before dataset" : (p.start ?? "no dated usage") + (p.start_inferred ? "*" : "")} → ${p.end ?? "ongoing"}`,
-          ])}
+          rows={subs.map((p, index) => ({
+            key: `${p.name}:${p.payer}:${index}`,
+            label: `${p.name} · ${PAYER_LABELS[p.payer]}`,
+            icon: <HarnessIcon harness={p.name} color={ds.harnessColor(p.name)} className="size-3.5" />,
+            value: `${p.monthly_usd === null ? "Unknown fee" : money(p.monthly_usd) + "/mo"} · ${p.outside_dataset ? "before dataset" : (p.start ?? "no dated usage") + (p.start_inferred ? "*" : "")} → ${p.end ?? "ongoing"}`,
+          }))}
           empty="Set subscriptions in tokpull.yaml"
         />
         {subs.some((p) => p.start_inferred) && <p className="px-4 pb-2 text-[11px] text-muted-foreground">* Start inferred from the first dated usage.</p>}
@@ -104,16 +123,17 @@ export function DataView({ ds }: { ds: Dataset }) {
   );
 }
 
-function List({ rows, empty }: { rows: [string, string][]; empty: string }) {
+function List({ rows, empty }: { rows: { key: string; label: string; value: string; icon?: ReactNode }[]; empty: string }) {
   if (!rows.length) return <p className="px-4 py-6 text-center text-xs text-muted-foreground">{empty}</p>;
   return (
     <ul className="max-h-72 overflow-auto text-xs">
-      {rows.map(([k, v]) => (
-        <li key={k} className="flex justify-between gap-3 border-t px-4 py-1.5 first:border-t-0">
-          <span className="truncate font-mono" title={k}>
-            {k}
+      {rows.map(({ key, label, value, icon }) => (
+        <li key={key} className="flex items-center justify-between gap-3 border-t px-4 py-1.5 first:border-t-0">
+          <span className="flex min-w-0 items-center gap-1.5 truncate font-mono" title={label}>
+            {icon}
+            <span className="truncate">{label}</span>
           </span>
-          <span className="shrink-0 text-muted-foreground">{v}</span>
+          <span className="shrink-0 text-muted-foreground">{value}</span>
         </li>
       ))}
     </ul>

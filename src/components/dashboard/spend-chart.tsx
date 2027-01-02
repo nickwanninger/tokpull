@@ -1,5 +1,6 @@
 import { BarChart3, LineChart as LineIcon } from "lucide-react";
 import { Bar, CartesianGrid, ComposedChart, Line, LineChart, XAxis, YAxis } from "recharts";
+import { HarnessIcon, ModelIcon } from "@/components/provider-icon";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
@@ -24,11 +25,19 @@ import { Empty, Legend, Panel } from "./panel";
 
 /** Series for a breakdown. Keys are CSS-safe ids; colors follow the entity. */
 export function breakdownSeries(rows: TimelinePoint[], by: Breakdown, ds: Dataset, cost: CostMode) {
-  if (by === "harness") return seriesFor(rows, (p) => p.harness, ds.harnesses, ds.harnessColor);
+  if (by === "harness") {
+    return seriesFor(rows, (p) => p.harness, ds.harnesses, ds.harnessColor).map((s) => ({
+      ...s,
+      icon: s.key === "other" ? undefined : <HarnessIcon harness={s.label} color={s.color} className="size-3.5" />,
+    }));
+  }
   if (by === "host") return seriesFor(rows, (p) => p.host, ds.hosts, ds.hostColor);
   // Models with no spend have no visible mark, so they get no series.
   const spend = spendOf(cost);
-  return seriesFor(rows.filter((p) => spend(p) !== 0), (p) => p.model, ds.rankedModels, ds.modelColor, Infinity);
+  return seriesFor(rows.filter((p) => spend(p) !== 0), (p) => p.model, ds.rankedModels, ds.modelColor, Infinity).map((s) => ({
+    ...s,
+    icon: s.key === "other" ? undefined : <ModelIcon model={s.label} color={s.color} tint className="size-3.5" />,
+  }));
 }
 
 export const GrainToggle = ({ value, onChange }: { value: Grain; onChange: (g: Grain) => void }) => (

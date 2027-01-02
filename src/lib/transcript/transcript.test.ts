@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { antigravityTranscript } from "./antigravity";
 import { claudeTranscript } from "./claude";
 import { codexTranscript } from "./codex";
 import { hitRate } from "./parse";
@@ -137,5 +138,59 @@ describe("pi", () => {
     expect(edit.diff).toBe("-a\n+b");
     const a = t.turns[1];
     expect(a.kind === "assistant" && a.usage?.cost).toBe(0.01);
+  });
+});
+
+describe("antigravity", () => {
+  const rows = [
+    { step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", status: "DONE", created_at: "2026-12-31T19:00:00Z", content: "check it" },
+    {
+      step_index: 1,
+      source: "MODEL",
+      type: "PLANNER_RESPONSE",
+      status: "DONE",
+      created_at: "2026-12-31T19:00:05Z",
+      model: "gemini-helium-high",
+      input_tokens: 100,
+      cache_read_tokens: 40,
+      output_tokens: 10,
+      response_id: "r1",
+      thinking: "plan",
+      tool_calls: [
+        { name: "read_file", args: { Path: "a.rs" } },
+        { name: "run_command", args: { CommandLine: "false" } },
+      ],
+    },
+    { step_index: 2, source: "MODEL", type: "GENERIC", status: "DONE", created_at: "2026-12-31T19:00:06Z", content: "file text" },
+    { step_index: 3, source: "MODEL", type: "GENERIC", status: "DONE", created_at: "2026-12-31T19:00:07Z", exit_code: 1, content: "boom" },
+  ];
+  const t = antigravityTranscript([
+    { path: "local-antigravity/s/.system_generated/logs/transcript_full.jsonl", text: jsonl(rows) },
+    { path: "local-antigravity/s/.system_generated/logs/transcript.jsonl", text: jsonl(rows.slice(0, 2)) },
+    { path: "local-antigravity/s/.system_generated/logs/chunks/transcript_full/00000000.jsonl", text: jsonl(rows) },
+  ]);
+
+  test("prefers transcript_full.jsonl and pairs tool results in order", () => {
+    expect(kinds(t.turns)).toEqual(["user", "assistant"]);
+    const a = t.turns[1];
+    expect(a.kind === "assistant" && a.model).toBe("gemini-helium");
+    expect(a.kind === "assistant" && a.usage).toEqual({ input: 100, output: 10, cache_read: 40, cache_write: 0 });
+    expect(a.kind === "assistant" && a.blocks[0]).toEqual({ type: "thinking", text: "plan" });
+    const [read, run] = tools(t.turns);
+    expect(read.result).toEqual({ text: "file text", images: [], error: false });
+    expect(run.result).toEqual({ text: "boom", images: [], error: true });
+    expect(t.warnings).toEqual([]);
+  });
+
+  test("strips effort suffixes from model names", () => {
+    const models = antigravityTranscript([{
+      path: "local-antigravity/s/.system_generated/logs/transcript_full.jsonl",
+      text: jsonl([
+        { step_index: 0, source: "MODEL", type: "PLANNER_RESPONSE", status: "DONE", model: "gemini-4-neon-xhigh" },
+        { step_index: 1, source: "MODEL", type: "PLANNER_RESPONSE", status: "DONE", model: "gemini-4-hydrogen-medium" },
+        { step_index: 2, source: "MODEL", type: "PLANNER_RESPONSE", status: "DONE", model: "gemini-helium" },
+      ]),
+    }]).turns.map((turn) => (turn.kind === "assistant" ? turn.model : undefined));
+    expect(models).toEqual(["gemini-4-neon", "gemini-4-hydrogen", "gemini-helium"]);
   });
 });

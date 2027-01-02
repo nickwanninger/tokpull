@@ -7,6 +7,7 @@ import { compact, count, money } from "@/lib/format";
 import { normalizePath } from "@/lib/projects";
 import type { SessionRow } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { HarnessIcon, ModelIcon } from "@/components/provider-icon";
 import { Swatch } from "@/components/dashboard/panel";
 import { hitRate } from "@/lib/transcript/parse";
 import { hitLabel, TokenMix } from "./token-mix";
@@ -111,7 +112,7 @@ export function SessionTable({
               )}
               <td className="px-4 py-1.5 font-sans">
                 <span className="flex items-center gap-1.5">
-                  <Swatch color={ds.harnessColor(s.harness)} />
+                  <HarnessIcon harness={s.harness} color={ds.harnessColor(s.harness)} className="size-3.5" />
                   {s.harness}
                 </span>
               </td>
@@ -124,7 +125,12 @@ export function SessionTable({
                 </td>
               )}
               <td className="px-4 py-1.5" title={s.models.join(", ")}>
-                <span className="block max-w-48 truncate">{s.models.join(", ") || "—"}</span>
+                {s.models.length ? (
+                  <span className="flex max-w-52 items-center gap-1.5">
+                    <ModelIcon model={s.models[0]} color={ds.modelColor(s.models[0])} className="size-3.5" />
+                    <span className="truncate">{s.models.join(", ")}</span>
+                  </span>
+                ) : "—"}
               </td>
               <td className="px-4 py-1.5 text-right font-semibold">{money(spend(s))}</td>
               <td className="px-4 py-1.5 text-right">

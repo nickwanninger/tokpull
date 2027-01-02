@@ -4,7 +4,7 @@
 //! original Python tool. Iteration order follows the Python dict order where it
 //! changes the output; see the comments on each map.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -203,7 +203,8 @@ fn add(target: &mut Tokens, other: &Tokens) {
     }
 }
 
-static AGENT_SUFFIX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"-(claude|codex|pi|hermes|opencode)$").unwrap());
+static AGENT_SUFFIX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"-(claude|codex|pi|hermes|opencode|antigravity)$").unwrap());
 static EXIT_CODE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^Process exited with code (-?\d+)\s*$").unwrap());
 
 /// Machine sources are named <machine>-<agent>. Custom sources keep their name.
@@ -704,8 +705,60 @@ fn hourly_cache(scan: &Scan<'_>) -> Vec<Value> {
     }).collect()
 }
 
+fn skip_antigravity_copy(path: &Path) -> bool {
+    let parts: Vec<String> = path.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+    if parts.windows(3).any(|w| w[0] == ".system_generated" && w[1] == "logs" && w[2] == "chunks") {
+        return true;
+    }
+    parts.len() >= 3
+        && parts[parts.len() - 3] == ".system_generated"
+        && parts[parts.len() - 2] == "logs"
+        && parts[parts.len() - 1] == "transcript.jsonl"
+        && path.with_file_name("transcript_full.jsonl").is_file()
+}
+
+const ANTIGRAVITY_EFFORT_SUFFIXES: [(&str, &str); 9] = [
+    ("-extra-high", "xhigh"),
+    ("-extra_high", "xhigh"),
+    ("-xhigh", "xhigh"),
+    ("-minimal", "minimal"),
+    ("-medium", "medium"),
+    ("-high", "high"),
+    ("-low", "low"),
+    ("-none", "off"),
+    ("-off", "off"),
+];
+
+/// Separate a trailing effort level from an Antigravity model name.
+fn split_antigravity_model(name: &str) -> (&str, Option<&'static str>) {
+    let trimmed = name.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    for (suffix, effort) in ANTIGRAVITY_EFFORT_SUFFIXES {
+        if lower.ends_with(suffix) && trimmed.len() > suffix.len() {
+            return (&trimmed[..trimmed.len() - suffix.len()], Some(effort));
+        }
+    }
+    (trimmed, None)
+}
+
+fn antigravity_sid(path: &Path, output: &Path, fallback: &str) -> String {
+    let rel = path.strip_prefix(output).unwrap_or(path);
+    let parts: Vec<String> = rel.components().skip(1).map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+    if let Some(idx) = parts.iter().position(|p| p == ".system_generated") {
+        if idx > 0 && !parts[idx - 1].is_empty() {
+            return parts[idx - 1].clone();
+        }
+    }
+    fallback.to_string()
+}
+
 fn scan_file(scan: &mut Scan, output: &Path, folder: &str, path: &Path) {
+    if skip_antigravity_copy(path) {
+        return;
+    }
     let fallback = relative(path, output);
+    let ag_sid = antigravity_sid(path, output, &fallback);
+    let mut pending_ag_tools: VecDeque<Key> = VecDeque::new();
     let mut session = fallback.clone();
     let mut model: Option<String> = Some("unknown".into());
     let mut service: Option<String> = Some("standard".into());
@@ -753,13 +806,22 @@ fn scan_file(scan: &mut Scan, output: &Path, folder: &str, path: &Path) {
         {
             return;
         }
+        let source_field = as_str(record.get("source"));
+        let is_ag = matches!(
+            (source_field, kind),
+            (Some("MODEL"), Some("PLANNER_RESPONSE" | "GENERIC")) | (Some("USER_EXPLICIT"), Some("USER_INPUT"))
+        );
         let message = object_or_empty(record.get("message"));
-        scan.stamp = parse_stamp(record.get("timestamp")).or_else(|| parse_stamp(message.get("timestamp")));
+        scan.stamp = parse_stamp(record.get("timestamp"))
+            .or_else(|| parse_stamp(message.get("timestamp")))
+            .or_else(|| if is_ag { parse_stamp(record.get("created_at")) } else { None });
         if matches!(kind, Some("assistant" | "user")) && matches!(record.get("cwd"), Some(Value::String(_))) {
             let stamp = scan.stamp;
             scan.touch(("claude".into(), claude_sid(record)), stamp, Some(folder), record.get("cwd"), record.get("gitBranch"));
         }
-        let date = usage_date(record.get("timestamp"), zone).or_else(|| usage_date(message.get("timestamp"), zone));
+        let date = usage_date(record.get("timestamp"), zone)
+            .or_else(|| usage_date(message.get("timestamp"), zone))
+            .or_else(|| if is_ag { usage_date(record.get("created_at"), zone) } else { None });
         let content: &[Value] = match message.get("content") {
             Some(Value::Array(items)) => items,
             _ => &[],
@@ -828,6 +890,76 @@ fn scan_file(scan: &mut Scan, output: &Path, folder: &str, path: &Path) {
         }
         let payload_type = as_str(payload.get("type"));
         match kind {
+            Some("USER_INPUT") if source_field == Some("USER_EXPLICIT") => {
+                pending_ag_tools.clear();
+                let stamp = scan.stamp;
+                scan.touch(("antigravity".into(), ag_sid.clone()), stamp, Some(folder), None, None);
+            }
+            Some("PLANNER_RESPONSE") if source_field == Some("MODEL") => {
+                pending_ag_tools.clear();
+                let step = int(record.get("step_index")).unwrap_or(number as i64);
+                let step_key = K::or(record.get("step_index"), file_pos(&fallback, number));
+                let key = vec![K::s("antigravity"), K::S(ag_sid.clone()), K::or(record.get("response_id"), step_key)];
+                let counts: Tokens = [
+                    count(record.get("input_tokens")).unwrap_or(0),
+                    count(record.get("output_tokens")).unwrap_or(0),
+                    count(record.get("cache_read_tokens")).unwrap_or(0),
+                    0,
+                ];
+                let raw_model = model_or_unknown(record.get("model"));
+                let (parsed_model, parsed_effort) = match raw_model.as_deref() {
+                    Some(name) => {
+                        let (base, effort) = split_antigravity_model(name);
+                        (Some(base), effort.map(|level| Value::String(level.to_string())))
+                    }
+                    None => (None, None),
+                };
+                let tool_model = normalize_model(parsed_model.unwrap_or("unknown"));
+                scan.observe(
+                    key,
+                    parsed_model,
+                    counts,
+                    None,
+                    false,
+                    None,
+                    ("antigravity".into(), ag_sid.clone()),
+                    Some("standard".into()),
+                    date.clone(),
+                    parsed_effort.as_ref(),
+                    None,
+                );
+                if let Some(Value::Array(calls)) = record.get("tool_calls") {
+                    for (index, call) in calls.iter().enumerate() {
+                        let Some(call) = call.as_object() else { continue };
+                        let Some(name) = as_str(call.get("name")).filter(|n| !n.is_empty()) else { continue };
+                        let call_key = vec![K::s("antigravity"), K::S(ag_sid.clone()), K::I(step), K::I(index as i64)];
+                        scan.tool_calls.entry(call_key.clone()).or_insert(ToolCall {
+                            date: date.clone(),
+                            harness: "antigravity".into(),
+                            model: tool_model.clone(),
+                            tool: name.into(),
+                            session: Some(("antigravity".into(), ag_sid.clone())),
+                        });
+                        pending_ag_tools.push_back(call_key);
+                    }
+                }
+            }
+            Some("GENERIC") if source_field == Some("MODEL") => {
+                if let Some(call_key) = pending_ag_tools.pop_front() {
+                    let outcome = match int(record.get("exit_code")) {
+                        Some(0) => "success",
+                        Some(_) => "failure",
+                        None => match as_str(record.get("status")) {
+                            Some("ERROR") => "failure",
+                            Some("DONE") => "success",
+                            _ => "unknown",
+                        },
+                    };
+                    if scan.tool_results.get(&call_key) != Some(&"failure") && outcome != "unknown" {
+                        scan.tool_results.insert(call_key, outcome);
+                    }
+                }
+            }
             Some("opencode-usage") => {
                 let (Some(usage), Some(sid), Some(mid)) =
                     (object(record.get("usage")), as_str(record.get("session_id")), as_str(record.get("message_id")))

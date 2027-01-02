@@ -7,6 +7,7 @@
  */
 import { AlertTriangle, Bot, Brain, FilePen, FileText, Globe, Search, Sparkles, SquareTerminal, Wrench } from "lucide-react";
 import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ModelIcon } from "@/components/provider-icon";
 import { activityLabel, groupTurns, isActivity } from "@/lib/transcript/profile";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Message, MessageContent, MessageFooter } from "@/components/ui/message";
@@ -314,8 +315,9 @@ function TurnView({ turn, options }: { turn: Turn; options: ViewOptions }) {
     <div className="flex min-w-0 flex-col gap-2">
       {turn.error && <span className="flex items-center gap-1 text-xs text-destructive"><AlertTriangle className="size-3" />{turn.error}</span>}
       <AgentBlocks blocks={turn.blocks} options={options} />
-      <MessageFooter className="flex-wrap gap-2 px-0 text-[11px] font-normal text-muted-foreground" title={turn.usage && usageText(turn.usage)}>
-        {turn.model ?? "Assistant"} · {clock(turn.time)}
+      <MessageFooter className="flex-wrap items-center gap-1.5 px-0 text-[11px] font-normal text-muted-foreground" title={turn.usage && usageText(turn.usage)}>
+        {turn.model && <ModelIcon model={turn.model} className="size-3" fallback={false} />}
+        <span>{turn.model ?? "Assistant"} · {clock(turn.time)}</span>
         {turn.usage && options.context && <span>{usageText(turn.usage)}</span>}
       </MessageFooter>
     </div>
@@ -356,7 +358,10 @@ const TurnGroup = memo(function TurnGroup({ turns, options, anchors, jump }: {
                 {turn.blocks.map((b, i) => b.type === "tool" ? <ToolCall key={i} tool={b} options={options} /> :
                   b.type === "thinking" && options.thinking ? <Thinking key={i} text={b.text} /> : null)}
               </Trace>
-              <div className="mt-1 text-[11px] text-muted-foreground">{turn.model} · {clock(turn.time)} {turn.usage && usageText(turn.usage)}</div>
+              <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
+                {turn.model && <ModelIcon model={turn.model} className="size-3" fallback={false} />}
+                <span>{turn.model} · {clock(turn.time)} {turn.usage && usageText(turn.usage)}</span>
+              </div>
             </div>
           ) : <TurnView turn={turn} options={options} />}
         </div>

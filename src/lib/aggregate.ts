@@ -1,5 +1,6 @@
 import { harnessColor, OTHER, rankColor, SLOTS } from "./colors";
 import { fmtDate, localDate } from "./format";
+import { providerForModel, providerVariantColor, type ProviderId } from "./providers";
 import type { UsageDb } from "./usage-db";
 import {
   TOKEN_FIELDS,
@@ -59,13 +60,25 @@ export interface Dataset {
 
 export function makeDataset(usageDb: UsageDb): Dataset {
   const catalog = usageDb.catalog();
-  const modelRank = new Map(catalog.rankedModels.map((m, i) => [m, rankColor(i)]));
+  const providerCounts = new Map<ProviderId, number>();
+  const modelColors = new Map<string, string>();
+  let fallbackRank = 0;
+  for (const model of catalog.rankedModels) {
+    const provider = providerForModel(model);
+    if (provider) {
+      const index = providerCounts.get(provider.id) ?? 0;
+      providerCounts.set(provider.id, index + 1);
+      modelColors.set(model, providerVariantColor(provider, index));
+    } else {
+      modelColors.set(model, rankColor(fallbackRank++));
+    }
+  }
   const hostSlot = new Map(catalog.hosts.map((h, i) => [h, i < SLOTS.length ? SLOTS[i] : OTHER]));
   return {
     ...catalog,
     summary: usageDb.metadata(),
     usageDb,
-    modelColor: (m) => modelRank.get(m) ?? OTHER,
+    modelColor: (m) => modelColors.get(m) ?? providerForModel(m)?.color ?? OTHER,
     hostColor: (h) => hostSlot.get(h) ?? OTHER,
     harnessColor,
   };

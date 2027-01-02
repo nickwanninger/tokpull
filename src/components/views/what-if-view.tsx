@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { ModelIcon } from "@/components/provider-icon";
 import { Empty, Panel } from "@/components/dashboard/panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -92,7 +93,12 @@ export function WhatIfView({ ds, filters, pricing }: {
                       const difference = row.cost - spend;
                       return (
                         <tr key={row.id} className="border-t">
-                          <th scope="row" className="break-all px-4 py-2 text-xs font-medium">{row.id}</th>
+                          <th scope="row" className="break-all px-4 py-2 text-xs font-medium">
+                            <span className="flex items-center gap-2">
+                              <ModelIcon model={row.id} className="size-4" />
+                              <span>{row.id}</span>
+                            </span>
+                          </th>
                           <td className="px-4 py-2 text-right tabular-nums">{money(row.cost)}</td>
                           <td className="px-4 py-2 text-right tabular-nums">{difference > 0 ? "+" : ""}{money(difference)}</td>
                         </tr>

@@ -1,11 +1,13 @@
 import { X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts";
-import { Empty, Panel, Swatch } from "@/components/dashboard/panel";
+import { ModelIcon } from "@/components/provider-icon";
+import { Empty, Panel } from "@/components/dashboard/panel";
 import { Button } from "@/components/ui/button";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { workloadRate, type Mix, type Rates } from "@/lib/api-prices";
 import { money, percent } from "@/lib/format";
+import { providerForModel, providerVariantColor, type ProviderId } from "@/lib/providers";
 
 export function PriceCrossovers({ models, mix, onMix, usageMix, onRemove }: {
   models: { id: string; rates: Rates }[];
@@ -14,7 +16,17 @@ export function PriceCrossovers({ models, mix, onMix, usageMix, onRemove }: {
   usageMix?: Mix;
   onRemove: (id: string) => void;
 }) {
-  const series = models.map((model, index) => ({ ...model, key: `price${index}`, color: `var(--series-${index + 1})` }));
+  const providerCounts = new Map<ProviderId, number>();
+  const series = models.map((model, index) => {
+    const provider = providerForModel(model.id);
+    let color = `var(--series-${index + 1})`;
+    if (provider) {
+      const count = providerCounts.get(provider.id) ?? 0;
+      providerCounts.set(provider.id, count + 1);
+      color = providerVariantColor(provider, count);
+    }
+    return { ...model, key: `price${index}`, color };
+  });
   const config = Object.fromEntries(series.map(({ key, id, color }) => [key, { label: id, color }]));
   const shares = [...new Set([0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, mix.output])].sort((a, b) => a - b);
   const rows: Record<string, number | null>[] = shares.map((output) => ({
@@ -78,7 +90,7 @@ export function PriceCrossovers({ models, mix, onMix, usageMix, onRemove }: {
                   const cost = workloadRate(rates, mix);
                   return (
                     <Button key={key} variant="outline" size="xs" title={id} aria-label={`Unpin ${id}`} onClick={() => onRemove(id)} className="max-w-full">
-                      <Swatch color={color} />
+                      <ModelIcon model={id} color={color} tint className="size-3.5" />
                       <span className="truncate">{id}</span>
                       <span className="tabular text-muted-foreground">{cost === null ? "—" : money(cost)}</span>
                       <X />

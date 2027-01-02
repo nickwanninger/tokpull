@@ -2,6 +2,7 @@ import type { Update } from "@/lib/state";
 import { ArrowDown, ArrowUp, Download, Search, Table2 } from "lucide-react";
 import { useMemo } from "react";
 import { useViewState } from "@/hooks/use-view-state";
+import { ModelIcon } from "@/components/provider-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { bucketOf, spendOf, sum, type Bucket, type Dataset, type Filters, type ModelRow } from "@/lib/aggregate";
 import { compact, count, money } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Panel, Swatch } from "./panel";
+import { Panel } from "./panel";
 
 type SortKey = "model" | "recorded" | "estimated" | "spend" | "tokens" | "cache" | "sessions";
 const COLUMNS: { key: SortKey; label: string; title?: string }[] = [
@@ -146,7 +147,7 @@ export function ModelLedger({
                     title={`Filter to ${r.model}`}
                     onClick={() => update({ model: f.model === r.model ? "" : r.model })}
                   >
-                    <Swatch color={ds.modelColor(r.model)} />
+                    <ModelIcon model={r.model} color={ds.modelColor(r.model)} className="size-3.5" />
                     <span className="truncate">{r.model}</span>
                     <span className="truncate font-sans text-[10px] text-muted-foreground">{r.harnesses.join(", ")}</span>
                   </button>

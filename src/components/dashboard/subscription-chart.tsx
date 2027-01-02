@@ -1,5 +1,6 @@
 import { Receipt } from "lucide-react";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
+import { HarnessIcon } from "@/components/provider-icon";
 import { ChartContainer, ChartTooltip } from "@/components/ui/chart";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { groups, spendOf, sum, type Dataset, type Filters, type Payer } from "@/lib/aggregate";
@@ -39,10 +40,14 @@ export function SubscriptionChart({
   const spend = spendOf(f.cost);
   const months = groups(rows, f, ds, "month");
   const names = f.harness ? [f.harness] : feeHarnesses(ds, f).length ? feeHarnesses(ds, f) : ds.harnesses;
-  const series = names.flatMap((name) => [
-    { key: `${name}_v`, label: `${name} API value`, color: ds.harnessColor(name), dashed: false, name },
-    ...(subs[name]?.length ? [{ key: `${name}_f`, label: `${name} fee`, color: ds.harnessColor(name), dashed: true, name }] : []),
-  ]);
+  const series = names.flatMap((name) => {
+    const color = ds.harnessColor(name);
+    const icon = <HarnessIcon harness={name} color={color} className="size-3.5" />;
+    return [
+      { key: `${name}_v`, label: `${name} API value`, color, icon, dashed: false, name },
+      ...(subs[name]?.length ? [{ key: `${name}_f`, label: `${name} fee`, color, icon, dashed: true, name }] : []),
+    ];
+  });
   const data = months.map((b) => ({
     date: b.date,
     ...Object.fromEntries(

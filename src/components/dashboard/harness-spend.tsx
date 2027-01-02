@@ -1,6 +1,7 @@
 import type { Update } from "@/lib/state";
 import { PieChart as PieIcon } from "lucide-react";
 import { Cell, Pie, PieChart } from "recharts";
+import { HarnessIcon } from "@/components/provider-icon";
 import { ChartContainer, ChartTooltip } from "@/components/ui/chart";
 import { sessionCount, spendOf, sum, type Dataset, type Filters } from "@/lib/aggregate";
 import { harnessColor } from "@/lib/colors";
@@ -8,7 +9,7 @@ import { compact, money } from "@/lib/format";
 import type { TimelinePoint } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { StackTooltip } from "./chart-tooltip";
-import { Empty, Panel, Swatch } from "./panel";
+import { Empty, Panel } from "./panel";
 
 export function HarnessSpend({
   ds,
@@ -29,6 +30,7 @@ export function HarnessSpend({
       key: r.name,
       label: r.name,
       color: harnessColor(r.name),
+      icon: <HarnessIcon harness={r.name} color={harnessColor(r.name)} className="size-3.5" />,
       value: sum(r.rows, spend),
       tokens: sum(r.rows, (p) => p.tokens.total),
       sessions: sessionCount(r.rows),
@@ -96,7 +98,7 @@ export function HarnessSpend({
                     >
                       <td className="font-sans">
                         <span className="flex items-center gap-1.5">
-                          <Swatch className="size-2 shrink-0" color={v.color} />
+                          <HarnessIcon harness={v.key} color={v.color} className="size-3.5" />
                           {v.label}
                         </span>
                       </td>

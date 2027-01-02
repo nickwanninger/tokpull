@@ -1,15 +1,16 @@
 import { ChartNoAxesCombined } from "lucide-react";
 import { useMemo } from "react";
+import { ProviderIcon } from "@/components/provider-icon";
 import type { Dataset, Filters } from "@/lib/aggregate";
-import { SEQ, SLOTS } from "@/lib/colors";
+import { SEQ } from "@/lib/colors";
 import { money, percent } from "@/lib/format";
 import { Empty, Panel, Swatch } from "./panel";
 import { WeekGrid, weekdayIndex, weekRows } from "./week-grid";
 
 const GROUPS = [
-  { label: "GPT", color: SLOTS[0] },
-  { label: "Claude", color: SLOTS[1] },
-  { label: "Other", color: SLOTS[2] },
+  { label: "GPT", color: "var(--provider-openai)", provider: "openai" as const },
+  { label: "Claude", color: "var(--provider-anthropic)", provider: "anthropic" as const },
+  { label: "Other", color: "var(--provider-google)", provider: null },
 ] as const;
 
 type Spend = [gpt: number, claude: number, other: number];
@@ -65,8 +66,11 @@ export function WeeklyModelMix({ ds, filters }: { ds: Dataset; filters: Filters 
       footer={hasSpend ? (
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <div className="flex gap-3">
-            {GROUPS.map(({ label, color }) => (
-              <span key={label} className="flex items-center gap-1.5"><Swatch color={color} />{label}</span>
+            {GROUPS.map(({ label, color, provider }) => (
+              <span key={label} className="flex items-center gap-1.5">
+                {provider ? <ProviderIcon provider={provider} className="size-3" /> : <Swatch color={color} />}
+                {label}
+              </span>
             ))}
           </div>
           <span>Daily spend split by hourly request count</span>

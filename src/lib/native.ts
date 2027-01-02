@@ -60,7 +60,7 @@ export interface Status {
   last_success_at: string | null;
 }
 
-export const AGENTS = ["claude", "codex", "pi", "hermes", "opencode"] as const;
+export const AGENTS = ["claude", "codex", "pi", "hermes", "opencode", "antigravity"] as const;
 export type Agent = (typeof AGENTS)[number];
 
 export interface Machine {

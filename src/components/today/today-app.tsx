@@ -4,7 +4,7 @@
  */
 import { Loader2, RefreshCw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Swatch } from "@/components/dashboard/panel";
+import { HarnessIcon } from "@/components/provider-icon";
 import { TokenMix, hitLabel } from "@/components/sessions/token-mix";
 import { Button } from "@/components/ui/button";
 import { harnessColor } from "@/lib/colors";
@@ -91,7 +91,7 @@ function Harnesses({ rows }: { rows: TodaySummary["harnesses"] }) {
           <tr key={h.harness}>
             <td className="py-0.5 font-sans">
               <span className="flex items-center gap-1.5">
-                <Swatch color={harnessColor(h.harness)} />
+                <HarnessIcon harness={h.harness} color={harnessColor(h.harness)} className="size-3.5" />
                 {h.harness}
               </span>
             </td>

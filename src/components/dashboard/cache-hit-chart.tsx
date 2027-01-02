@@ -1,8 +1,9 @@
 import { DatabaseZap } from "lucide-react";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
+import { ModelIcon } from "@/components/provider-icon";
 import { ChartContainer, ChartTooltip } from "@/components/ui/chart";
 import { cacheHitBuckets, cacheHitRates, type Dataset, type Filters } from "@/lib/aggregate";
-import { rankColor } from "@/lib/colors";
+import { OTHER, rankColor } from "@/lib/colors";
 import { percent } from "@/lib/format";
 import type { Update } from "@/lib/state";
 import type { TimelinePoint } from "@/lib/types";
@@ -34,7 +35,16 @@ export function CacheHitChart({ ds, filters, rows, update }: {
 
   const ranked = [...new Set([...ds.rankedModels, ...ds.models])];
   const series = ranked
-    .map((label, rank) => ({ key: `s${rank}`, label, color: rankColor(rank) }))
+    .map((label, rank) => {
+      const assigned = ds.modelColor(label);
+      const color = assigned === OTHER ? rankColor(rank) : assigned;
+      return {
+        key: `s${rank}`,
+        label,
+        color,
+        icon: <ModelIcon model={label} color={color} tint className="size-3.5" />,
+      };
+    })
     .filter(({ label }) => present.has(label));
   const data = periods.map(({ date, rates }, index) => ({
     date,

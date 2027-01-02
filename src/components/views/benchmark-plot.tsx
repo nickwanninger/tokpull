@@ -1,4 +1,5 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { CreatorIcon, ModelIcon } from "@/components/provider-icon";
 import {
   DAY, fitRange, fromRange, FULL_WINDOW, intoRange, linearTicks, plotDomains, segmentDistance, zoomRange,
   type makePlot, type PlotMetric, type PlotMode, type PlotPoint, type PlotWindow, type Position, type Range,
@@ -558,34 +559,51 @@ function PlotInteraction({ svg, scene, view, onZoom, reverse, dragZoom, formatX,
           {box && <rect className="benchmark-zoom-box" x={box.left} y={box.top} width={box.right - box.left} height={box.bottom - box.top} />}
         </svg>
       )}
-      {current && hit && <PlotTooltip point={hit.point} index={index} position={current} width={width} height={height} />}
+      {current && hit && <PlotTooltip point={hit.point} index={index} position={current} bounds={b} width={width} height={height} />}
     </>
   );
 }
 
-function PlotTooltip({ point, index, position, width, height }: {
+function PlotTooltip({ point, index, position, bounds, width, height }: {
   point: PlotPoint;
   index: string;
   position: Position;
+  bounds: Bounds;
   width: number;
   height: number;
 }) {
-  const { model, spend, parts, radius } = point;
+  const { model, spend, parts } = point;
   const rows = useMemo(() => parts.toSorted((a, b) => b.spend - a.spend), [parts]);
-  const tipWidth = Math.min(255, width - 8);
-  const preferredLeft = position.x > width / 2 ? position.x - tipWidth - radius - 9 : position.x + radius + 9;
-  const tipHeight = Math.min(height - 8, 120 + (spend > 0 ? 23 + rows.length * 18 : 0));
+  const pad = 10;
+  const tipWidth = Math.min(255, Math.max(160, bounds.right - bounds.left - pad * 2), width - 16);
+  const maxHeight = Math.max(100, bounds.bottom - bounds.top - pad * 2);
+  const estimatedHeight = Math.min(maxHeight, 128 + (spend > 0 ? 28 + rows.length * 18 : 0));
+  const left = Math.max(8, Math.min(width - tipWidth - 8, bounds.left + pad));
+  const overlapsBottomLeft =
+    position.x <= left + tipWidth + 16 && position.y >= bounds.bottom - pad - estimatedHeight - 16;
   return (
-    <div className="pointer-events-none absolute z-10 overflow-hidden rounded-md border bg-popover px-2.5 py-2 text-xs text-popover-foreground shadow-lg"
-      role="tooltip" style={{
+    <div
+      className="pointer-events-none absolute z-10 overflow-hidden rounded-md border bg-popover/95 px-2.5 py-2 text-xs text-popover-foreground shadow-lg backdrop-blur-xs"
+      role="tooltip"
+      style={{
         width: tipWidth,
-        maxHeight: tipHeight,
-        left: Math.max(4, Math.min(width - tipWidth - 4, preferredLeft)),
-        top: Math.max(4, Math.min(height - tipHeight - 4, position.y - 34)),
-      }}>
-      <div className="mb-1.5 font-medium">{model.name}</div>
+        maxHeight,
+        left,
+        ...(overlapsBottomLeft
+          ? { top: bounds.top + 22 }
+          : { bottom: height - bounds.bottom + pad }),
+      }}
+    >
+      <div className="mb-1.5 flex items-center gap-1.5 font-medium">
+        <CreatorIcon creator={model.creator} color={labColor(model.creator)} className="size-3.5" />
+        <span className="truncate">{model.name}</span>
+      </div>
       <div className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5">
-        <span className="text-muted-foreground">Provider</span><span>{model.creator}</span>
+        <span className="text-muted-foreground">Provider</span>
+        <span className="inline-flex items-center justify-end gap-1">
+          <span className="inline-block size-2 rounded-full" style={{ background: labColor(model.creator) }} />
+          {model.creator}
+        </span>
         <span className="text-muted-foreground">Score</span><span className="tabular text-right font-mono">{model.scores[index]?.toFixed(1) ?? "—"}</span>
         <span className="text-muted-foreground">AA cost per task</span><span className="tabular text-right font-mono">{model.cost_per_task === null ? "—" : money(model.cost_per_task)}</span>
         {model.release_date && <><span className="text-muted-foreground">Released</span><span className="tabular text-right font-mono">{model.release_date}</span></>}
@@ -593,8 +611,11 @@ function PlotTooltip({ point, index, position, width, height }: {
       {spend > 0 && <div className="mt-1.5 border-t pt-1.5">
         <div className="mb-1 font-medium">Your spend {money(spend)}</div>
         {rows.map((part) => (
-          <div key={`${part.model}:${part.level}`} className="flex justify-between gap-3">
-            <span className="truncate font-mono text-muted-foreground">{part.model} · {part.level}</span>
+          <div key={`${part.model}:${part.level}`} className="flex items-center justify-between gap-3">
+            <span className="flex min-w-0 items-center gap-1 truncate font-mono text-muted-foreground">
+              <ModelIcon model={part.model} className="size-3" fallback={false} />
+              <span className="truncate">{part.model} · {part.level}</span>
+            </span>
             <span className="tabular font-mono">{money(part.spend)}</span>
           </div>
         ))}

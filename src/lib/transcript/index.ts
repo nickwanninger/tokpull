@@ -1,4 +1,5 @@
 import { native, type SessionFile } from "@/lib/native";
+import { antigravityTranscript } from "./antigravity";
 import { claudeTranscript } from "./claude";
 import { codexTranscript } from "./codex";
 import { piTranscript } from "./pi";
@@ -8,6 +9,7 @@ export type { Block, Transcript, Turn, Usage } from "./types";
 export { hitRate } from "./parse";
 
 const ADAPTERS: Record<string, (files: SourceText[]) => Transcript> = {
+  antigravity: antigravityTranscript,
   claude: claudeTranscript,
   codex: codexTranscript,
   pi: piTranscript,

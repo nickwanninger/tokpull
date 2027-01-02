@@ -5,10 +5,11 @@ import { groups, spendOf, sum, type Bucket, type Dataset, type Filters, type Mod
 import { bucketLabel, compact, count, money } from "@/lib/format";
 import type { Update } from "@/lib/state";
 import type { TimelinePoint } from "@/lib/types";
+import { ModelIcon } from "@/components/provider-icon";
 import { CacheHitChart } from "@/components/dashboard/cache-hit-chart";
 import { StackTooltip } from "@/components/dashboard/chart-tooltip";
 import { ModelLedger } from "@/components/dashboard/model-ledger";
-import { Empty, Panel, Swatch } from "@/components/dashboard/panel";
+import { Empty, Panel } from "@/components/dashboard/panel";
 import { breakdownSeries, config, GrainToggle } from "@/components/dashboard/spend-chart";
 import { TokenMix, TokenVolume } from "@/components/dashboard/token-panels";
 
@@ -111,7 +112,7 @@ function Efficiency({ ds, filters: f, models }: { ds: Dataset; filters: Filters;
             <tr key={r.model} className="border-t">
               <td className="max-w-44 truncate px-4 py-1.5">
                 <span className="flex items-center gap-1.5">
-                  <Swatch color={ds.modelColor(r.model)} />
+                  <ModelIcon model={r.model} color={ds.modelColor(r.model)} className="size-3.5" />
                   <span className="truncate">{r.model}</span>
                 </span>
               </td>

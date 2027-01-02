@@ -10,7 +10,7 @@ import { fullWindowValue, limitSamples, limitSegments, limitWindows, windowValue
 import { Empty, Legend, Panel } from "./panel";
 
 const SERIES: { kind: LimitKind; label: string; color: string }[] = [
-  { kind: "5h", label: "5-hour window", color: SLOTS[2] },
+  { kind: "5h", label: "5-hour window", color: SLOTS[0] },
   { kind: "weekly", label: "Weekly window", color: HARNESS_COLORS.codex },
 ];
 const stamp = (t: number, time = false) =>

@@ -2,6 +2,7 @@ import { ArrowLeft, FileWarning, Loader2, PanelRight, Search } from "lucide-reac
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useViewState } from "@/hooks/use-view-state";
 import { usePriceCatalog } from "@/hooks/use-price-catalog";
+import { HarnessIcon, ModelIcon } from "@/components/provider-icon";
 import { Profiler } from "./session-profiler";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -93,7 +94,10 @@ export function SessionReader({ session, mode, pricing, onBack }: {
         <h2 className="min-w-24 flex-1 truncate font-medium" title={session.cwd ?? undefined}>
           {normalizePath(session.cwd)} <span className="text-muted-foreground">{session.branch}</span>
         </h2>
-        <span className="text-xs text-muted-foreground">{session.harness} · {session.host}</span>
+        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <HarnessIcon harness={session.harness} className="size-3.5" />
+          {session.harness} · {session.host}
+        </span>
         <span className="tabular font-medium" title={COST_LABELS[mode]}>{money(spendOf(mode)(session))}</span>
         <button type="button" onClick={() => setSidebar(!sidebar)} aria-expanded={sidebar} className="flex items-center gap-2 rounded-md px-2 py-1 text-xs hover:bg-muted">
           <PanelRight className="size-4" /> Profile
@@ -148,7 +152,16 @@ export function SessionReader({ session, mode, pricing, onBack }: {
               <div className="mt-2 space-y-2 break-words">
                 <p>{session.start && new Date(session.start).toLocaleString()}</p>
                 <p className="select-all">{session.id}</p>
-                <p>{session.models.join(", ")}</p>
+                {session.models.length > 0 && (
+                  <div className="flex flex-wrap gap-x-2 gap-y-1">
+                    {session.models.map((m) => (
+                      <span key={m} className="inline-flex items-center gap-1 font-mono text-[11px]">
+                        <ModelIcon model={m} className="size-3" />
+                        {m}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 <p>{COST_LABELS[mode]} · {count(t.input)} uncached input · {count(t.output)} output · {count(t.cache_read)} cache read · {count(t.cache_write)} cache write</p>
                 <p>Session totals use the database. The profile uses the session files. Totals can differ.</p>
                 <p>Estimates use current standard rates. Missing cache rates use the input rate.</p>

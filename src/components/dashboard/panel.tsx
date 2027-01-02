@@ -48,15 +48,24 @@ export function Swatch({ color, className }: { color: string; className?: string
   return <i aria-hidden className={cn("inline-block size-2.5 shrink-0 rounded-full", className)} style={{ background: color }} />;
 }
 
-/** Legend row. Labels use text color; the swatch carries identity. */
-export function Legend({ items, onSelect }: { items: { key: string; label: string; color: string; dashed?: boolean }[]; onSelect?: (key: string) => void }) {
+/** Legend row. Labels use text color; the swatch or icon carries identity. */
+export function Legend({
+  items,
+  onSelect,
+}: {
+  items: { key: string; label: string; color: string; dashed?: boolean; icon?: ReactNode }[];
+  onSelect?: (key: string) => void;
+}) {
   return (
     <div className="mt-2 flex max-h-24 shrink-0 flex-wrap overflow-y-auto gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
       {items.map((i) => {
-        const swatch = i.dashed ? (
-          <i aria-hidden className="inline-block w-3 border-t-2 border-dashed" style={{ borderColor: i.color }} />
+        const mark = i.dashed ? (
+          <span className="inline-flex items-center gap-1">
+            <i aria-hidden className="inline-block w-3 border-t-2 border-dashed" style={{ borderColor: i.color }} />
+            {i.icon}
+          </span>
         ) : (
-          <Swatch color={i.color} />
+          i.icon ?? <Swatch color={i.color} />
         );
         return onSelect ? (
           <button
@@ -66,12 +75,12 @@ export function Legend({ items, onSelect }: { items: { key: string; label: strin
             className="flex max-w-56 items-center gap-1.5 truncate rounded px-0.5 hover:text-foreground"
             title={`Filter to ${i.label}`}
           >
-            {swatch}
+            {mark}
             <span className="truncate">{i.label}</span>
           </button>
         ) : (
           <span key={i.key} className="flex items-center gap-1.5">
-            {swatch}
+            {mark}
             {i.label}
           </span>
         );

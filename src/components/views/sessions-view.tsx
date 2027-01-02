@@ -8,6 +8,7 @@ import { spendOf, sum, type Dataset, type Filters } from "@/lib/aggregate";
 import { compact, count, money, tickMoney } from "@/lib/format";
 import { normalizePath } from "@/lib/projects";
 import { sessionCostBins, type SessionCostBin } from "@/lib/session-costs";
+import { HarnessIcon, ModelIcon } from "@/components/provider-icon";
 import { Empty, Legend, Panel } from "@/components/dashboard/panel";
 import { SessionCostChart } from "@/components/sessions/session-cost-chart";
 import { duration, formatDuration, SessionTable } from "@/components/sessions/session-table";
@@ -54,8 +55,17 @@ export function SessionsView({ ds, filters: f }: { ds: Dataset; filters: Filters
                     return p ? (
                       <div className="max-w-80 rounded-md border bg-popover px-2.5 py-2 text-xs shadow-lg">
                         <div className="mb-1 truncate font-mono font-medium">{normalizePath(p.s.cwd)}</div>
-                        <div className="text-muted-foreground">
-                          {p.s.host} · {p.s.harness} · {p.s.models.join(", ")}
+                        <div className="flex flex-wrap items-center gap-1 text-muted-foreground">
+                          <span>{p.s.host} ·</span>
+                          <HarnessIcon harness={p.s.harness} color={ds.harnessColor(p.s.harness)} className="size-3" />
+                          <span>{p.s.harness}</span>
+                          {p.s.models.length > 0 && (
+                            <>
+                              <span>·</span>
+                              <ModelIcon model={p.s.models[0]} color={ds.modelColor(p.s.models[0])} className="size-3" fallback={false} />
+                              <span>{p.s.models.join(", ")}</span>
+                            </>
+                          )}
                         </div>
                         <div className="mt-1 grid grid-cols-2 gap-x-4 font-mono">
                           <span>{money(p.spend)}</span>
@@ -72,7 +82,12 @@ export function SessionsView({ ds, filters: f }: { ds: Dataset; filters: Filters
                 ))}
               </ScatterChart>
             </ChartContainer>
-            <Legend items={harnesses.map((h) => ({ key: h, label: h, color: ds.harnessColor(h) }))} />
+            <Legend items={harnesses.map((h) => ({
+              key: h,
+              label: h,
+              color: ds.harnessColor(h),
+              icon: <HarnessIcon harness={h} color={ds.harnessColor(h)} className="size-3.5" />,
+            }))} />
           </>
         ) : (
           <Empty label={ds.sessionCount ? "No sessions in this range" : "This summary has no session data"} />

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Swatch } from "@/components/dashboard/panel";
+import { CreatorIcon } from "@/components/provider-icon";
 import { labColor } from "@/lib/colors";
 import { money } from "@/lib/format";
 import type { BenchmarkModel } from "@/lib/types";
@@ -162,7 +162,7 @@ export const BenchmarkModelPicker = memo(function BenchmarkModelPicker({
                   });
                 }}>
                   <Chevron className="size-3 shrink-0 text-muted-foreground" />
-                  <Swatch color={labColor(provider)} />
+                  <CreatorIcon creator={provider} color={labColor(provider)} className="size-3.5" />
                   <span className="truncate">{provider}</span>
                 </button>
               </div>

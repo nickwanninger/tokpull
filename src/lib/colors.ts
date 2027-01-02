@@ -1,6 +1,8 @@
+import { providerForCreator } from "./providers";
+
 // Categorical slots from the shared palette in index.css. The sidebar uses the
-// same palette colors. Color follows the entity: model slots come from all-time
-// spend rank, so a filter never repaints a model.
+// same palette colors. Known models use their provider color family; other
+// models fall back to all-time spend rank slots so filters never repaint them.
 export const SLOTS = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => `var(--series-${i})`);
 export const OTHER = "var(--series-other)";
 
@@ -18,9 +20,10 @@ export function rankColor(rank: number): string {
 }
 
 export const HARNESS_COLORS: Record<string, string> = {
-  claude: SLOTS[1],
-  codex: SLOTS[0],
-  hermes: SLOTS[2],
+  antigravity: "var(--provider-google)",
+  claude: "var(--provider-anthropic)",
+  codex: "var(--provider-openai)",
+  hermes: SLOTS[5],
   opencode: SLOTS[3],
   pi: SLOTS[6],
 };
@@ -63,23 +66,14 @@ export const LEVEL_COLORS: Record<string, string> = {
   unknown: OTHER,
 };
 
-// Benchmark charts color by lab, as in priceperf. Matched by substring of the AA creator name.
-const LAB_COLORS: [string, string][] = [
-  ["openai", SLOTS[0]],
-  ["anthropic", SLOTS[1]],
-  ["google", SLOTS[2]],
-  ["xai", SLOTS[6]],
-  ["moonshot", SLOTS[4]],
-  ["kimi", SLOTS[4]],
-  ["mistral", SLOTS[3]],
-  ["meta", SLOTS[7]],
-];
+// Fallback palette for Artificial Analysis creators not in the provider table.
 const LAB_FALLBACK = [SLOTS[5], SLOTS[3], SLOTS[4], SLOTS[6], SLOTS[7]];
 
-/** Color for an AA model creator. Labs not in the list get a stable hashed slot. */
+/** Color for an AA model creator. Unknown labs get a stable hashed slot. */
 export function labColor(creator: string): string {
+  const provider = providerForCreator(creator);
+  if (provider) return provider.color;
   const name = creator.toLowerCase();
-  for (const [lab, color] of LAB_COLORS) if (name.includes(lab)) return color;
   let hash = 0;
   for (const c of name) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
   return LAB_FALLBACK[hash % LAB_FALLBACK.length];

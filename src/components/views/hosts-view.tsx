@@ -6,6 +6,7 @@ import { normalizePath } from "@/lib/projects";
 import type { Update } from "@/lib/state";
 import type { TimelinePoint } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { HarnessIcon } from "@/components/provider-icon";
 import { Panel, Swatch } from "@/components/dashboard/panel";
 import { SpendChart } from "@/components/dashboard/spend-chart";
 
@@ -69,8 +70,9 @@ export function HostsView({ ds, filters: f, rows, update }: { ds: Dataset; filte
         <div className="grid gap-px text-xs" style={{ gridTemplateColumns: `minmax(5rem,auto) repeat(${harnesses.length}, minmax(0,1fr))` }}>
           <span />
           {harnesses.map((x) => (
-            <span key={x} className="truncate px-1 pb-1 text-center text-[10px] tracking-wider text-muted-foreground uppercase">
-              {x}
+            <span key={x} className="flex items-center justify-center gap-1 truncate px-1 pb-1 text-[10px] tracking-wider text-muted-foreground uppercase">
+              <HarnessIcon harness={x} color={ds.harnessColor(x)} className="size-3" />
+              <span className="truncate">{x}</span>
             </span>
           ))}
           {hosts.map((h) => (

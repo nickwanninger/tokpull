@@ -1,5 +1,6 @@
 import { ListFilter, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
+import { HarnessIcon, ModelIcon } from "@/components/provider-icon";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -61,7 +62,11 @@ export function FilterBar({
                   <SelectItem value={ALL}>{all}</SelectItem>
                   {values.map((value) => (
                     <SelectItem key={value} value={value} className={key === "model" ? "font-mono text-xs" : undefined}>
-                      {value}
+                      <span className="flex items-center gap-1.5">
+                        {key === "model" && <ModelIcon model={value} color={ds.modelColor(value)} className="size-3.5" />}
+                        {key === "harness" && <HarnessIcon harness={value} color={ds.harnessColor(value)} className="size-3.5" />}
+                        <span className="truncate">{value}</span>
+                      </span>
                     </SelectItem>
                   ))}
                 </SelectContent>

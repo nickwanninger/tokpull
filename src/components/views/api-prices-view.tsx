@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, Pin, Search } from "lucide-react";
 import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { usePriceCatalog } from "@/hooks/use-price-catalog";
 import { useViewState } from "@/hooks/use-view-state";
+import { ModelIcon } from "@/components/provider-icon";
 import { Empty, Panel, Swatch } from "@/components/dashboard/panel";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -233,7 +234,8 @@ function CatalogView({ catalog, ds, filters: { from, to, host, harness, model, u
                       <tr key={row.id} className="border-t hover:bg-muted/25">
                         <td className="pl-3 font-mono text-[11px] text-muted-foreground">{start + index + 1}</td>
                         <th scope="row" className="px-2 text-left font-medium">
-                          <div className="flex min-w-0 items-center gap-1.5">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <ModelIcon model={row.id} className="size-4" />
                             <div className="min-w-0 flex-1" title={[row.id, ...row.names, row.release_date, usage, cost, row.overridden ? "Rate override" : ""].filter(Boolean).join("\n")}>
                               <div className="truncate text-[13px]">{row.id}{row.overridden && <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">Override</span>}</div>
                               {detail && <div className="truncate text-[10px] font-normal text-muted-foreground">{detail}</div>}

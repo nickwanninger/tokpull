@@ -316,19 +316,33 @@ impl Pricing {
         }
         let aliased = self.aliases.contains_key(&key);
         let target = self.aliases.get(&key).map(String::as_str).unwrap_or(raw_model);
-        if let Some(rates) = self.models.get(&pricing_key(target)) {
+        let target_key = pricing_key(target);
+        if let Some(rates) = self.models.get(&target_key) {
             return Some((RateRow::Override(rates), target.to_string(), "override-alias"));
         }
         if let Some(rates) = self.table.get(target) {
             return Some((RateRow::Table(rates), target.to_string(), if aliased { "alias" } else { "exact" }));
         }
-        match self.index.get(&pricing_key(target)) {
-            Some(matches) if matches.len() == 1 => {
+        if let Some(matches) = self.index.get(&target_key) {
+            if matches.len() == 1 {
                 let name = &matches[0];
-                Some((RateRow::Table(&self.table[name]), name.clone(), if aliased { "alias" } else { "normalized" }))
+                return Some((RateRow::Table(&self.table[name]), name.clone(), if aliased { "alias" } else { "normalized" }));
             }
-            _ => None,
         }
+        // LiteLLM stores some Gemini models only with a gemini/ prefix.
+        if !target.contains('/') && target_key.starts_with("gemini-") {
+            let prefixed = format!("gemini/{target}");
+            if let Some(rates) = self.table.get(&prefixed) {
+                return Some((RateRow::Table(rates), prefixed, if aliased { "alias" } else { "normalized" }));
+            }
+            let prefixed_key = format!("gemini/{target_key}");
+            if prefixed_key != prefixed {
+                if let Some(rates) = self.table.get(&prefixed_key) {
+                    return Some((RateRow::Table(rates), prefixed_key, if aliased { "alias" } else { "normalized" }));
+                }
+            }
+        }
+        None
     }
 
     /// Price one request (or one aggregate). `None` when a needed rate is missing.
@@ -405,5 +419,39 @@ mod tests {
         assert_eq!(python_float(1.5), "1.5");
         assert_eq!(python_float(2.0), "2.0");
         assert_eq!(python_float(1e16), "1e+16");
+    }
+
+    #[test]
+    fn gemini_provider_prefix_fallback() {
+        let table = price_table(&json!({
+            "gemini-2.5-pro": { "input_cost_per_token": 1e-6, "output_cost_per_token": 2e-6 },
+            "gemini/gemini-2.5-pro": { "input_cost_per_token": 9e-6, "output_cost_per_token": 9e-6 },
+            "gemini/gemini-helium": { "input_cost_per_token": 1.5e-6, "output_cost_per_token": 7.5e-6 },
+            "gemini/gemini-4-neon": { "input_cost_per_token": 3e-6, "output_cost_per_token": 1.5e-5 },
+            "gemini/not-gemini": { "input_cost_per_token": 1e-6 },
+        }))
+        .unwrap();
+
+        let mut overrides = PricingOverrides::default();
+        overrides.aliases.insert("my-neon".into(), "gemini-4-neon".into());
+        let pricing = Pricing::new(table, overrides, json!({}));
+
+        // Bare entry wins when present.
+        let (_, name, method) = pricing.lookup("gemini-2.5-pro").unwrap();
+        assert_eq!(name, "gemini-2.5-pro");
+        assert_eq!(method, "exact");
+
+        // Unprefixed gemini-* falls back to gemini/<model>.
+        let (_, name, method) = pricing.lookup("gemini-helium").unwrap();
+        assert_eq!(name, "gemini/gemini-helium");
+        assert_eq!(method, "normalized");
+
+        // Alias to unprefixed gemini-* also resolves through gemini/<model>.
+        let (_, name, method) = pricing.lookup("my-neon").unwrap();
+        assert_eq!(name, "gemini/gemini-4-neon");
+        assert_eq!(method, "alias");
+
+        // Non-gemini models do not fall back to gemini/.
+        assert!(pricing.lookup("not-gemini").is_none());
     }
 }

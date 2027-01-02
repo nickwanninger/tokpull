@@ -8,7 +8,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { sum, type Dataset, type Filters } from "@/lib/aggregate";
 import { compact, count, money } from "@/lib/format";
 import { buildProjects, buildTree, topEntry, type Project } from "@/lib/projects";
-import { Empty, Panel, Swatch } from "@/components/dashboard/panel";
+import { HarnessIcon, ModelIcon } from "@/components/provider-icon";
+import { Empty, Panel } from "@/components/dashboard/panel";
 import { SessionTable } from "@/components/sessions/session-table";
 import { openSession } from "@/lib/state";
 import { ProjectIcicle } from "./project-icicle";
@@ -169,7 +170,7 @@ function ProjectRanking({ ds, projects, metric, onSelect }: { ds: Dataset; proje
             className="grid w-full grid-cols-[minmax(0,1fr)_6rem_4.5rem] items-center gap-2 px-4 py-1 text-left text-xs hover:bg-muted/60"
           >
             <span className="flex min-w-0 items-center gap-1.5">
-              <Swatch color={ds.harnessColor(topEntry(p.harnesses))} />
+              <HarnessIcon harness={topEntry(p.harnesses)} color={ds.harnessColor(topEntry(p.harnesses))} className="size-3.5" />
               <span className="truncate font-mono">{p.path}</span>
             </span>
             <span className="h-2 overflow-hidden rounded-sm bg-muted">
@@ -229,8 +230,11 @@ function ProjectDetail({ ds, filters, project: p, onClear }: { ds: Dataset; filt
         <div className="flex flex-col gap-1">
           <div className="text-[10px] tracking-wider text-muted-foreground uppercase">Models · spend split evenly within multi-model sessions</div>
           {models.slice(0, 8).map(([m, v]) => (
-            <div key={m} className="grid grid-cols-[minmax(0,10rem)_1fr_5rem] items-center gap-2 text-xs">
-              <span className="truncate font-mono">{m}</span>
+            <div key={m} className="grid grid-cols-[minmax(0,11rem)_1fr_5rem] items-center gap-2 text-xs">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <ModelIcon model={m} color={ds.modelColor(m)} className="size-3.5" />
+                <span className="truncate font-mono">{m}</span>
+              </span>
               <span className="h-2 overflow-hidden rounded-sm bg-muted">
                 <span className="block h-full" style={{ width: `${(Math.abs(v) / max) * 100}%`, background: ds.modelColor(m) }} />
               </span>
