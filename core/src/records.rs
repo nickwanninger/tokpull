@@ -1,5 +1,6 @@
 //! Read JSON, JSONC, JSONL, and NDJSON session files as records.
 
+use std::io::{BufRead, BufReader, Cursor};
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -7,7 +8,7 @@ use regex::Regex;
 use serde_json::{Map, Value};
 
 static LONE_SURROGATE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(\\+)u([dD][89abAB][0-9a-fA-F]{2})(\\u[dD][c-fC-F][0-9a-fA-F]{2})?|(\\+)u([dD][c-fC-F][0-9a-fA-F]{2})").unwrap());
+    LazyLock::new(|| Regex::new(r"(\\+)u([dD][89abAB][0-9a-fA-F]{2})(\\u[dD][c-fC-F][0-9a-fC-F]{2})?|(\\+)u([dD][c-fC-F][0-9a-fC-F]{2})").unwrap());
 
 /// Python's `json.loads` accepts lone UTF-16 surrogate escapes; serde does not.
 /// Replace only unpaired escapes (after an odd run of backslashes) with U+FFFD.
@@ -39,13 +40,14 @@ pub fn parse_json(text: &str) -> Option<Value> {
 /// One item from a session file: a record, or one unreadable line or file.
 pub type Item = Result<Map<String, Value>, ()>;
 
-/// Stream the object records of a file. JSONL and NDJSON files read one line
-/// at a time; other files parse whole.
-pub fn records(path: &Path) -> Box<dyn Iterator<Item = Item>> {
-    let suffix = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_string();
+fn logical_suffix(path: &Path) -> String {
+    let raw = path.to_string_lossy();
+    let stripped = raw.strip_suffix(".zst").unwrap_or(&raw);
+    Path::new(stripped).extension().and_then(|e| e.to_str()).unwrap_or("").to_string()
+}
+
+fn records_from_reader<R: BufRead + 'static>(suffix: String, mut reader: R) -> Box<dyn Iterator<Item = Item>> {
     if suffix == "jsonl" || suffix == "ndjson" {
-        let Ok(file) = std::fs::File::open(path) else { return Box::new(std::iter::once(Err(()))) };
-        let mut reader = std::io::BufReader::with_capacity(1 << 16, file);
         let mut buffer = Vec::new();
         let mut done = false;
         return Box::new(std::iter::from_fn(move || loop {
@@ -53,7 +55,7 @@ pub fn records(path: &Path) -> Box<dyn Iterator<Item = Item>> {
                 return None;
             }
             buffer.clear();
-            match std::io::BufRead::read_until(&mut reader, b'\n', &mut buffer) {
+            match reader.read_until(b'\n', &mut buffer) {
                 Ok(0) => return None,
                 Ok(_) => {}
                 Err(_) => {
@@ -78,7 +80,8 @@ pub fn records(path: &Path) -> Box<dyn Iterator<Item = Item>> {
             }
         }));
     }
-    let data = match std::fs::read(path).ok().and_then(|bytes| String::from_utf8(bytes).ok()) {
+    let mut bytes = Vec::new();
+    let data = match reader.read_to_end(&mut bytes).ok().and_then(|_| String::from_utf8(bytes).ok()) {
         None => None,
         Some(text) if suffix == "jsonc" => json5::from_str::<Value>(&text).ok(),
         Some(text) => parse_json(&text),
@@ -92,6 +95,26 @@ pub fn records(path: &Path) -> Box<dyn Iterator<Item = Item>> {
         Some(_) => Box::new(std::iter::empty()),
         None => Box::new(std::iter::once(Err(()))),
     }
+}
+
+/// Stream the object records of a file from an in-memory uncompressed byte buffer.
+pub fn records_from_bytes(logical_path: &Path, bytes: Vec<u8>) -> Box<dyn Iterator<Item = Item>> {
+    let suffix = logical_suffix(logical_path);
+    records_from_reader(suffix, BufReader::new(Cursor::new(bytes)))
+}
+
+/// Stream the object records of a file. Supports raw files and `.zst` compressed files.
+pub fn records(path: &Path) -> Box<dyn Iterator<Item = Item>> {
+    let is_zst = path.extension().and_then(|e| e.to_str()) == Some("zst");
+    if is_zst {
+        let Ok(bytes) = crate::archive::zstd_decompress_file(path) else {
+            return Box::new(std::iter::once(Err(())));
+        };
+        return records_from_bytes(path, bytes);
+    }
+    let suffix = logical_suffix(path);
+    let Ok(file) = std::fs::File::open(path) else { return Box::new(std::iter::once(Err(()))) };
+    records_from_reader(suffix, BufReader::with_capacity(1 << 16, file))
 }
 
 /// Every object record in a file; `on_error` runs once per unreadable item.

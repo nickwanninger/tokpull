@@ -24,7 +24,6 @@ use crate::records::session_records;
 use crate::time::{iso_utc, parse_stamp, usage_date, utc_stamp, DisplayZone};
 
 pub const LIMITS_FILE: &str = "limits.jsonl";
-const SUFFIXES: [&str; 4] = ["json", "jsonc", "jsonl", "ndjson"];
 
 pub type Tokens = [i64; 4];
 type Session = (String, String);
@@ -512,57 +511,8 @@ impl Scan<'_> {
     }
 }
 
-/// Every collected file, in Python `sorted(folder.rglob("*"))` order.
-fn collected_files(output: &Path) -> Vec<(String, PathBuf)> {
-    let mut folders: Vec<PathBuf> = match std::fs::read_dir(output) {
-        Ok(entries) => entries.filter_map(|e| e.ok()).map(|e| e.path()).collect(),
-        Err(_) => Vec::new(),
-    };
-    folders.sort();
-    let mut files = Vec::new();
-    for folder in folders {
-        let Some(name) = folder.file_name().map(|n| n.to_string_lossy().into_owned()) else { continue };
-        let Ok(meta) = std::fs::symlink_metadata(&folder) else { continue };
-        if !meta.is_dir() || name.starts_with('.') {
-            continue;
-        }
-        let mut found = Vec::new();
-        walk(&folder, &mut found);
-        // Path order compares components, as Python's PurePath ordering does.
-        found.sort();
-        for path in found {
-            let suffix = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-            if SUFFIXES.contains(&suffix) {
-                files.push((name.clone(), path));
-            }
-        }
-    }
-    files
-}
-
-fn walk(folder: &Path, found: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(folder) else { return };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let Ok(kind) = entry.file_type() else { continue };
-        if kind.is_symlink() {
-            continue;
-        }
-        if kind.is_dir() {
-            walk(&path, found);
-        } else if kind.is_file() {
-            found.push(path);
-        }
-    }
-}
-
 fn relative(path: &Path, base: &Path) -> String {
     path.strip_prefix(base).unwrap_or(path).to_string_lossy().into_owned()
-}
-
-fn mtime_ns(path: &Path) -> i128 {
-    use std::os::unix::fs::MetadataExt;
-    std::fs::metadata(path).map(|m| m.mtime() as i128 * 1_000_000_000 + m.mtime_nsec() as i128).unwrap_or(0)
 }
 
 pub struct SummaryInput<'a> {
@@ -596,8 +546,11 @@ pub fn build_summary(input: SummaryInput) -> Result<Value, String> {
         source: String::new(),
     };
 
-    for (folder, path) in collected_files(output) {
-        scan_file(&mut scan, output, &folder, &path);
+    let collected = crate::archive::list_collected_files(output);
+    let known_paths: HashSet<PathBuf> = collected.iter().map(|f| output.join(&f.source).join(&f.relpath)).collect();
+    let mut reader = crate::archive::ArchiveReader::new();
+    for file in &collected {
+        scan_file(&mut scan, output, file, &known_paths, &mut reader);
     }
 
     let limits_path = output.join(LIMITS_FILE);
@@ -705,7 +658,7 @@ fn hourly_cache(scan: &Scan<'_>) -> Vec<Value> {
     }).collect()
 }
 
-fn skip_antigravity_copy(path: &Path) -> bool {
+fn skip_antigravity_copy(path: &Path, known_paths: &HashSet<PathBuf>) -> bool {
     let parts: Vec<String> = path.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
     if parts.windows(3).any(|w| w[0] == ".system_generated" && w[1] == "logs" && w[2] == "chunks") {
         return true;
@@ -714,7 +667,7 @@ fn skip_antigravity_copy(path: &Path) -> bool {
         && parts[parts.len() - 3] == ".system_generated"
         && parts[parts.len() - 2] == "logs"
         && parts[parts.len() - 1] == "transcript.jsonl"
-        && path.with_file_name("transcript_full.jsonl").is_file()
+        && known_paths.contains(&path.with_file_name("transcript_full.jsonl"))
 }
 
 const ANTIGRAVITY_EFFORT_SUFFIXES: [(&str, &str); 9] = [
@@ -752,8 +705,17 @@ fn antigravity_sid(path: &Path, output: &Path, fallback: &str) -> String {
     fallback.to_string()
 }
 
-fn scan_file(scan: &mut Scan, output: &Path, folder: &str, path: &Path) {
-    if skip_antigravity_copy(path) {
+fn scan_file(
+    scan: &mut Scan,
+    output: &Path,
+    file: &crate::archive::CollectedFile,
+    known_paths: &HashSet<PathBuf>,
+    reader: &mut crate::archive::ArchiveReader,
+) {
+    let folder = file.source.as_str();
+    let logical_path = output.join(folder).join(&file.relpath);
+    let path = logical_path.as_path();
+    if skip_antigravity_copy(path, known_paths) {
         return;
     }
     let fallback = relative(path, output);
@@ -767,7 +729,7 @@ fn scan_file(scan: &mut Scan, output: &Path, folder: &str, path: &Path) {
     let mut pending_dates: HashMap<String, String> = HashMap::new();
     let mut session_date: Option<String> = None;
     let mut previous_total: Tokens = [0; 4];
-    let mut file_mtime: Option<i128> = None;
+    let file_mtime = file.mtime_ns;
     scan.source = folder.to_string();
     let error_key = path.to_string_lossy().into_owned();
     let zone = scan.zone;
@@ -786,7 +748,14 @@ fn scan_file(scan: &mut Scan, output: &Path, folder: &str, path: &Path) {
             _ => fallback.clone(),
         }
     };
-    for item in crate::records::records(path) {
+    let bytes = match reader.read_bytes(file) {
+        Ok(b) => b,
+        Err(_) => {
+            *scan.errors.entry(error_key).or_insert(0) += 1;
+            return;
+        }
+    };
+    for item in crate::records::records_from_bytes(path, bytes) {
         let Ok(record) = item else {
             *scan.errors.entry(error_key.clone()).or_insert(0) += 1;
             continue;
@@ -1188,7 +1157,7 @@ fn scan_file(scan: &mut Scan, output: &Path, folder: &str, path: &Path) {
                     _ => fallback.clone(),
                 };
                 scan.touch(("claude".into(), sid.clone()), None, Some(folder), None, None);
-                let mtime = *file_mtime.get_or_insert_with(|| mtime_ns(path));
+                let mtime = file_mtime;
                 let snapshot_date = date
                     .or_else(|| pending_dates.get(&sid).cloned())
                     .or_else(|| usage_date(record.get("startTime"), zone));

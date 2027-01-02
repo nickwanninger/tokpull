@@ -69,20 +69,6 @@ fn version(path: &Path, settings: &ToolSettings, args: &[&str]) -> Option<String
 /// Report each external program, its version, and known problems.
 pub fn check(settings: &ToolSettings) -> Vec<ToolStatus> {
     let mut result = Vec::new();
-    let rsync = find("rsync", settings.rsync.as_deref(), settings);
-    let rsync_version = rsync.as_deref().and_then(|p| version(p, settings, &["--version"]));
-    let problem = match (&rsync, &rsync_version) {
-        (None, _) => Some("not found; install with `brew install rsync`".to_string()),
-        (Some(_), Some(v)) if v.contains("openrsync") => Some("openrsync can fail on remote sources; install rsync 3 with `brew install rsync`".into()),
-        _ => None,
-    };
-    result.push(ToolStatus {
-        name: "rsync".into(),
-        path: rsync.map(|p| p.display().to_string()),
-        version: rsync_version,
-        required_for: "file sources".into(),
-        problem,
-    });
     let ssh = find("ssh", settings.ssh.as_deref(), settings);
     result.push(ToolStatus {
         name: "ssh".into(),

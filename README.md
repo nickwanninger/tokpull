@@ -4,7 +4,7 @@ A macOS app that collects coding agent sessions from this Mac and SSH hosts, the
 
 ## Parts
 
-- `core/`: the pipeline in Rust. It pulls sources with rsync and SSH, exports OpenCode and Hermes databases, reconciles usage, prices it, and writes `usage.db`. It also has a `tokpull` command for scripts and tests.
+- `core/`: the pipeline in Rust. It pulls local and SSH sources into a compressed Zstandard archive, exports OpenCode and Hermes databases, reconciles usage, prices it, and writes `usage.db`. It also has a `tokpull` command for scripts and tests.
 - `src-tauri/`: the app shell (Tauri 2). It has the sync scheduler, the menu bar item, the Keychain access, and the commands for the web view.
 - `src/`: the dashboard (React, Tailwind, Recharts, sql.js), plus the Sync and Settings screens.
 
@@ -37,7 +37,7 @@ The build is not signed. To open an unsigned build the first time, right-click t
 - **Sync** shows the current run, the last report per source, a live log, and the external programs that the app found.
 - **Open at login** starts the app in the menu bar without a window.
 - Tokpull excludes automatic Codex safety reviews from all usage reports. It identifies these sessions by the `guardian` subagent marker in Codex metadata. The collected files stay on disk. The next sync applies this rule to the full history.
-- Antigravity CLI sessions (`~/.gemini/antigravity-cli/brain`) are opt-in on each machine in **Settings**. Sync collects only `transcript_full.jsonl` files, so duplicate `transcript.jsonl` and `chunks/` files do not affect totals. Tokpull separates trailing effort suffixes (such as `-high`) from Antigravity model names into thinking effort, and matches unprefixed Gemini models against `gemini/` LiteLLM price entries. Antigravity desktop `.pb` conversation files are not supported.
+- Antigravity CLI sessions (`~/.gemini/antigravity-cli/brain`) and Orca Antigravity sessions (`~/Library/Application Support/orca/agy-sessions`, `~/.config/orca/agy-sessions`) are opt-in via the `antigravity` agent on each machine in **Settings**. Sync collects only `transcript_full.jsonl` files, so duplicate `transcript.jsonl`, `chunks/`, and non-transcript files do not enter the archive. Tokpull separates trailing effort suffixes (such as `-high`) from Antigravity model names into thinking effort, and matches unprefixed Gemini models against `gemini/` LiteLLM price entries. Antigravity desktop `.pb` conversation files are not supported.
 - **Spend over time** and **Model share** show each model that has spend in the selected range. Known models use their provider color family with distinct shades per model; other models use all-time spend rank colors. Hover over the chart to see model names, provider icons, and spend. Select a model in **Filters** to show only that model.
 - In **Models**, **Cache hit rate** shows the share of prompt tokens read from cache for each model. The chart uses up to 35 points and selects how many hours or days each point covers. Hourly points use timestamped usage in the summary time zone. The chart uses daily counts if hourly counts are unavailable. Hover over a point to see its time range. Click a point to filter to that model.
 - In **Overview**, the daily calendar shows the full history and dims days outside the date range. The totals above the calendar use the date range. The **Tokens** tile shows the full count with commas. Click a day to show its hourly spend without changing the date range. A one-day range also selects a day in the strip. The calendar outlines the day shown in the strip. Hover over an hour to see its spend. The red line marks the current time on **Today**. The strip uses the summary time zone and splits daily spend by hourly request count.
@@ -73,7 +73,7 @@ All data is in `~/Library/Application Support/dev.tokpull.desktop/`:
 | Path | Contents |
 | --- | --- |
 | `config.toml` | Settings |
-| `sessions/` | Collected session files, source indexes, and price and benchmark caches |
+| `sessions/` | Compressed session archive (`.zst` hot files, `.tokpull/packs/*.tpk` solid cold packs, `.tokpull/archive.db` index) and price and benchmark caches |
 | `usage.db` | The dashboard database. Each sync replaces it atomically. |
 | `logs/sync.log` | Sync log (5 MB, one old copy) |
 | `last-run.json` | The last sync report |
@@ -84,15 +84,14 @@ The Artificial Analysis API key is in the macOS Keychain (service `dev.tokpull.d
 
 ### External programs
 
-- `rsync` 3 for file sources (`brew install rsync`). The macOS `openrsync` can fail on remote sources.
 - `ssh` with key access for remote machines.
-- `python3` on each **remote** host that has an OpenCode or Hermes source. Local databases need no Python.
+- `python3` on each **remote** host. Local sources need no Python or rsync.
 
 A macOS app starts with a short PATH. The app searches Homebrew, `~/.local/bin`, and the system folders. Set exact paths in **Settings → Programs** if necessary.
 
 ### Import from a tokpull.yaml setup
 
-**Settings → Data → Import** converts `tokpull.yaml`, moves `ARTIFICIAL_ANALYSIS_API_KEY` from `.env` to the Keychain, and copies the `sessions/` folder (with `ditto`, which keeps modification times). The old setup is not changed. After the import, remove the old cron job so that two tools do not pull the same hosts.
+**Settings → Data → Import** converts `tokpull.yaml`, moves `ARTIFICIAL_ANALYSIS_API_KEY` from `.env` to the Keychain, and imports the `sessions/` folder into the compressed archive (preserving modification times). The old setup is not changed. After the import, remove the old cron job so that two tools do not pull the same hosts.
 
 ## Changes from the Python tool
 

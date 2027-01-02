@@ -134,3 +134,45 @@ fn splits_antigravity_effort_suffixes_and_prices_gemini_models() {
     assert!(thinking.iter().any(|row| row["model"] == "gemini-4-neon" && row["level"] == "xhigh"));
     assert!(thinking.iter().any(|row| row["model"] == "gemini-4-hydrogen" && row["level"] == "medium"));
 }
+
+#[test]
+fn parses_orca_nested_antigravity_sessions_under_same_host() {
+    let dir = tempfile::tempdir().unwrap();
+    let logs = dir
+        .path()
+        .join("local-antigravity/orca/9ab37de399ffe86518a2096855b5ce59/brain/33333333-4444-5555-6666-777777777777/.system_generated/logs");
+    fs::create_dir_all(&logs).unwrap();
+
+    let records = [
+        json!({"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT", "status": "DONE",
+               "created_at": "2027-01-02T07:00:00Z", "content": "hi"}),
+        json!({"step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE", "status": "DONE",
+               "created_at": "2027-01-02T07:00:05Z", "model": "gemini-4-neon-high",
+               "input_tokens": 500, "cache_read_tokens": 100, "output_tokens": 50, "response_id": "r1"}),
+    ];
+    fs::write(logs.join("transcript_full.jsonl"), jsonl(&records)).unwrap();
+
+    let table = price_table(&json!({
+        "gemini/gemini-4-neon": {
+            "input_cost_per_token": 3e-6,
+            "output_cost_per_token": 1.5e-5,
+            "cache_read_input_token_cost": 3e-7
+        }
+    }))
+    .unwrap();
+    let pricing = Pricing::new(table, PricingOverrides::default(), json!({}));
+
+    let summary = build_summary(SummaryInput {
+        output: dir.path(),
+        pricing: &pricing,
+        subscriptions: &Default::default(),
+        zone: &DisplayZone::named("UTC").unwrap(),
+    })
+    .unwrap();
+
+    let sessions = summary["sessions"].as_array().unwrap();
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0]["harness"], "antigravity");
+    assert_eq!(sessions[0]["id"], "33333333-4444-5555-6666-777777777777");
+    assert_eq!(sessions[0]["host"], "local");
+}

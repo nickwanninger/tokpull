@@ -1,5 +1,5 @@
-//! One sync: pull each source, then rebuild the summary
-//! and the dashboard database.
+//! One sync: pull each source into the compressed archive, compact cold files
+//! into solid packs, then rebuild the summary and the dashboard database.
 
 use std::collections::{BTreeSet, HashMap};
 use std::fs::File;
@@ -11,9 +11,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
+use serde_json::Value;
 
+use crate::archive::{cutoff_mtime_ns, Archive, PutOutcome, DEFAULT_COLD_AGE_DAYS};
 use crate::config::{Config, Resolved, Source};
 use crate::process;
 
@@ -160,7 +160,6 @@ fn ssh_args(source: &Source) -> Vec<String> {
 }
 
 struct Tools {
-    rsync: Option<PathBuf>,
     ssh: Option<PathBuf>,
     path_env: std::ffi::OsString,
 }
@@ -188,95 +187,58 @@ fn remote_home(source: &Source, tools: &Tools, cancel: &AtomicBool) -> Result<St
     Ok(home)
 }
 
-fn rsync_command(source: &Source, destination: &Path, tools: &Tools) -> Result<Command, String> {
-    let rsync = tools.rsync.as_deref().ok_or("rsync is required on the local machine; install it with `brew install rsync`")?;
-    let mut command = tools.command(rsync);
-    // Checksums detect content changes even when file size and mtime match.
-    command.args(["--recursive", "--times", "--checksum", "--itemize-changes", "--include=*/"]);
-    for pattern in &source.include {
-        command.arg(format!("--include={pattern}"));
-    }
-    command.arg("--exclude=*");
-    let mut path = format!("{}/", source.path.trim_end_matches('/'));
-    if let Some(target) = source.ssh_target() {
-        let ssh = tools.ssh.as_deref().ok_or("ssh is required for remote sources")?;
-        let mut rsh = vec![ssh.display().to_string()];
-        rsh.extend(ssh_args(source));
-        command.arg("--rsh").arg(shlex::try_join(rsh.iter().map(String::as_str)).map_err(|e| e.to_string())?);
-        path = format!("{target}:{path}");
-    }
-    command.arg("--").arg(path).arg(format!("{}/", destination.display()));
-    Ok(command)
+fn now_ns() -> i128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as i128)
+        .unwrap_or(0)
 }
 
-fn write_index(source: &Source, destination: &Path, index: &Path) -> Result<(), String> {
-    let mut paths = Vec::new();
-    fn walk(folder: &Path, out: &mut Vec<PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(folder) else { return };
-        for entry in entries.flatten() {
-            let Ok(kind) = entry.file_type() else { continue };
-            if kind.is_symlink() {
-                continue;
-            }
-            if kind.is_dir() {
-                walk(&entry.path(), out);
-            } else if kind.is_file() {
-                out.push(entry.path());
-            }
-        }
-    }
-    walk(destination, &mut paths);
-    paths.sort();
-    let mut files = Vec::new();
-    for path in paths {
-        use std::os::unix::fs::MetadataExt;
-        let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
-        let mut hasher = Sha256::new();
-        let mut file = File::open(&path).map_err(|e| e.to_string())?;
-        std::io::copy(&mut file, &mut hasher).map_err(|e| e.to_string())?;
-        files.push(json!({
-            "path": path.strip_prefix(destination).unwrap_or(&path).to_string_lossy(),
-            "size": meta.len(),
-            "mtime_ns": meta.mtime() as i128 * 1_000_000_000 + meta.mtime_nsec() as i128,
-            "sha256": hex::encode(hasher.finalize()),
-        }));
-    }
-    let data = json!({"version": 1, "source": source.name, "origin": source.origin(),
-                      "indexed_at": crate::time::now_iso(), "files": files});
-    crate::fsutil::atomic_json(index, &data).map_err(|e| e.to_string())
-}
-
-fn pull_source(source: &Source, sessions: &Path, tools: &Tools, homes: &mut HashMap<String, String>, log: &Logger, cancel: &AtomicBool) -> Result<usize, String> {
+fn pull_source(
+    source: &Source,
+    archive: &Archive,
+    tools: &Tools,
+    homes: &mut HashMap<String, String>,
+    log: &Logger,
+    cancel: &AtomicBool,
+) -> Result<usize, String> {
+    let sessions = archive.sessions_dir();
     let destination = sessions.join(&source.name);
-    let index = sessions.join(".tokpull").join(format!("{}.json", source.name));
     if std::fs::symlink_metadata(&destination).map(|m| m.file_type().is_symlink()).unwrap_or(false) {
         return Err("destination must not be a symlink".into());
     }
-    if let Ok(text) = std::fs::read_to_string(&index) {
-        let data: Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", index.display()))?;
-        if data.get("origin") != Some(&source.origin()) {
-            return Err("origin changed; use a new source name".into());
+    archive.check_and_set_origin(&source.name, &source.origin())?;
+
+    // If legacy loose files exist for this source and have not been indexed yet, ingest them once.
+    if destination.is_dir() && archive.known_files(&source.name)?.is_empty() {
+        let (ingested, _) = archive.ingest_loose_files(Some(&source.name), cancel)?;
+        if ingested > 0 {
+            log.emit(Level::Info, &source.name, format!("indexed {ingested} existing files into archive"));
         }
     }
+
     if source.host.is_none() {
-        let path = Path::new(&source.path);
-        let exists = if source.is_database() { path.is_file() } else { path.is_dir() };
+        let exists = if source.is_database() {
+            Path::new(&source.path).is_file()
+        } else {
+            source.roots().iter().any(|(_, p)| Path::new(p).is_dir())
+        };
         if !exists {
             return Err(format!("source path does not exist: {}", source.path));
         }
     }
-    std::fs::create_dir_all(&destination).map_err(|e| e.to_string())?;
-    log.emit(Level::Info, &source.name, format!("{} -> {}", source.path, destination.display()));
-    let mut transfer = source.clone();
-    if source.host.is_some() && source.path.starts_with("~/") {
-        let key = format!("{:?}|{:?}|{}|{:?}", source.host, source.user, source.port, source.identity_file);
-        if !homes.contains_key(&key) {
-            homes.insert(key.clone(), remote_home(source, tools, cancel)?);
-        }
-        transfer.path = format!("{}{}", homes[&key].trim_end_matches('/'), &source.path[1..]);
-    }
-    let mut changed = 0;
+
+    log.emit(Level::Info, &source.name, format!("{} -> archive", source.path));
+
     if source.is_database() {
+        let mut transfer = source.clone();
+        if source.host.is_some() && source.path.starts_with("~/") {
+            let key = format!("{:?}|{:?}|{}|{:?}", source.host, source.user, source.port, source.identity_file);
+            if !homes.contains_key(&key) {
+                homes.insert(key.clone(), remote_home(source, tools, cancel)?);
+            }
+            transfer.path = format!("{}{}", homes[&key].trim_end_matches('/'), &source.path[1..]);
+        }
         let records = match transfer.ssh_target() {
             None => crate::export::local(&source.format, Path::new(&transfer.path))?,
             Some(target) => {
@@ -296,28 +258,36 @@ fn pull_source(source: &Source, sessions: &Path, tools: &Tools, homes: &mut Hash
                 value.as_array().cloned().ok_or("export output is not a list")?
             }
         };
-        crate::fsutil::atomic_json(&destination.join("usage.json"), &Value::Array(records)).map_err(|e| e.to_string())?;
-    } else {
-        let command = rsync_command(&transfer, &destination, tools)?;
-        let output = process::run(
-            command,
-            None,
+        let mut text = serde_json::to_string_pretty(&Value::Array(records)).map_err(|e| e.to_string())?;
+        text.push('\n');
+        let outcome = archive.put_hot(&source.name, "usage.json", text.as_bytes(), now_ns())?;
+        archive.touch_source(&source.name)?;
+        return Ok(usize::from(outcome == PutOutcome::Updated));
+    }
+
+    match source.ssh_target() {
+        None => crate::sync::pull_local(
+            source,
+            archive,
             cancel,
-            Some(&mut |line: String| {
-                if !line.is_empty() {
-                    changed += 1;
-                    log.emit(Level::Detail, &source.name, line);
-                }
-            }),
+            &mut |rel| log.emit(Level::Detail, &source.name, rel),
             &mut |line| log.emit(Level::Warn, &source.name, line),
-        )
-        .map_err(|e| format!("rsync {e}"))?;
-        if output.status != 0 {
-            return Err(format!("rsync exited with status {}", output.status));
+        ),
+        Some(target) => {
+            let ssh = tools.ssh.as_deref().ok_or("ssh is required for remote sources")?;
+            let remote = shlex::try_join(["python3", "-c", crate::sync::REMOTE_PULL_SCRIPT]).map_err(|e| e.to_string())?;
+            let mut command = tools.command(ssh);
+            command.args(ssh_args(source)).arg(target).arg(remote);
+            crate::sync::pull_remote(
+                source,
+                command,
+                archive,
+                cancel,
+                &mut |rel| log.emit(Level::Detail, &source.name, rel),
+                &mut |line| log.emit(Level::Warn, &source.name, line),
+            )
         }
     }
-    write_index(source, &destination, &index)?;
-    Ok(changed)
 }
 
 /// Build the summary and write `usage.db`. Returns the exit status part (1 for parse errors).
@@ -393,13 +363,13 @@ pub fn run(config: &Config, paths: &Paths, options: &RunOptions, sink: &(dyn Fn(
         let resolved = config.resolve(&paths.data_dir, &paths.sessions)?;
         let tool_settings = &config.tools;
         let tools = Tools {
-            rsync: crate::tools::find("rsync", tool_settings.rsync.as_deref(), tool_settings),
             ssh: crate::tools::find("ssh", tool_settings.ssh.as_deref(), tool_settings),
             path_env: crate::tools::path_env(tool_settings),
         };
         let _lock = output_lock(&paths.sessions)?;
         let mut failures = 0;
         if options.mode == Mode::Pull {
+            let mut archive = Archive::open(&paths.sessions)?;
             let mut homes = HashMap::new();
             for source in &resolved.sources {
                 if cancel.load(Ordering::Relaxed) {
@@ -410,7 +380,7 @@ pub fn run(config: &Config, paths: &Paths, options: &RunOptions, sink: &(dyn Fn(
                     sources_report.push(SourceReport { name: source.name.clone(), ok: true, skipped: true, error: None, duration_ms: 0, changed_files: 0 });
                     continue;
                 }
-                let result = pull_source(source, &paths.sessions, &tools, &mut homes, &log, cancel);
+                let result = pull_source(source, &archive, &tools, &mut homes, &log, cancel);
                 if cancel.load(Ordering::Relaxed) {
                     return Err("cancelled".into());
                 }
@@ -426,6 +396,29 @@ pub fn run(config: &Config, paths: &Paths, options: &RunOptions, sink: &(dyn Fn(
                     error: result.err(),
                     duration_ms: begin.elapsed().as_millis() as u64,
                 });
+            }
+            if cancel.load(Ordering::Relaxed) {
+                return Err("cancelled".into());
+            }
+            match archive.compact(None, cutoff_mtime_ns(DEFAULT_COLD_AGE_DAYS), cancel, &mut |msg| {
+                log.emit(Level::Detail, "archive", msg)
+            }) {
+                Ok(stats) if stats.packs_created > 0 || stats.packs_removed > 0 => {
+                    log.emit(
+                        Level::Info,
+                        "archive",
+                        format!(
+                            "packed {} cold files into {} packs ({:.1} MB -> {:.1} MB)",
+                            stats.files_packed,
+                            stats.packs_created,
+                            stats.raw_bytes as f64 / 1e6,
+                            stats.packed_bytes as f64 / 1e6,
+                        ),
+                    );
+                }
+                Ok(_) => {}
+                Err(error) if cancel.load(Ordering::Relaxed) => return Err(error),
+                Err(error) => log.emit(Level::Warn, "archive", format!("compact skipped: {error}")),
             }
         }
         if cancel.load(Ordering::Relaxed) {
@@ -458,27 +451,32 @@ pub fn run(config: &Config, paths: &Paths, options: &RunOptions, sink: &(dyn Fn(
     }
 }
 
-/// Print the commands a pull would run, without a connection or a file write.
+/// Print the actions a pull would run, without a connection or a file write.
 pub fn dry_run(config: &Config, paths: &Paths) -> Result<Vec<String>, String> {
     let resolved = config.resolve(&paths.data_dir, &paths.sessions)?;
-    let settings = &config.tools;
-    let tools = Tools {
-        rsync: Some(crate::tools::find("rsync", settings.rsync.as_deref(), settings).unwrap_or_else(|| "rsync".into())),
-        ssh: Some(crate::tools::find("ssh", settings.ssh.as_deref(), settings).unwrap_or_else(|| "ssh".into())),
-        path_env: crate::tools::path_env(settings),
-    };
     let mut lines = Vec::new();
     for source in resolved.sources.iter().filter(|s| s.enabled) {
         if source.is_database() {
             lines.push(match source.ssh_target() {
                 Some(target) => format!("ssh {} {target} python3 -c <{}_export.py> {}", ssh_args(source).join(" "), source.format, source.path),
-                None => format!("export {} {}", source.format, source.path),
+                None => format!("export {} {} -> archive/{}", source.format, source.path, source.name),
             });
         } else {
-            let command = rsync_command(source, &paths.sessions.join(&source.name), &tools)?;
-            let mut parts = vec![command.get_program().to_string_lossy().into_owned()];
-            parts.extend(command.get_args().map(|a| a.to_string_lossy().into_owned()));
-            lines.push(shlex::try_join(parts.iter().map(String::as_str)).unwrap_or_else(|_| parts.join(" ")));
+            let include = source.include.join(", ");
+            let paths = if source.extra_paths.is_empty() {
+                source.path.clone()
+            } else {
+                let extras: Vec<&str> = source.extra_paths.iter().map(|(_, p)| p.as_str()).collect();
+                format!("{} (+ {})", source.path, extras.join(", "))
+            };
+            lines.push(match source.ssh_target() {
+                Some(target) => format!(
+                    "ssh {} {target} python3 -c <remote_pull.py> ({paths} [{include}]) -> archive/{}",
+                    ssh_args(source).join(" "),
+                    source.name
+                ),
+                None => format!("pull {paths} [{include}] -> archive/{}", source.name),
+            });
         }
     }
     Ok(lines)

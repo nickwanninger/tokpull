@@ -528,10 +528,7 @@ function ToolsPanel({ draft, patch }: { draft: Config; patch: (p: Partial<Config
   return (
     <Panel title="Programs" icon={Wrench} note="Empty paths search Homebrew, ~/.local/bin, and the system folders.">
       <div className="grid grid-cols-2 gap-3">
-        <Field label="rsync" hint="rsync 3 from Homebrew is best for remote hosts.">
-          <Input className={small} placeholder="/opt/homebrew/bin/rsync" value={tools.rsync ?? ""} onChange={(e) => patch({ tools: { ...tools, rsync: e.target.value } })} />
-        </Field>
-        <Field label="ssh">
+        <Field label="ssh" className="col-span-2">
           <Input className={small} placeholder="/usr/bin/ssh" value={tools.ssh ?? ""} onChange={(e) => patch({ tools: { ...tools, ssh: e.target.value } })} />
         </Field>
         <Field label="Extra PATH folders" hint="Comma-separated. Added in front of the search path for child processes." className="col-span-2">
@@ -541,7 +538,7 @@ function ToolsPanel({ draft, patch }: { draft: Config; patch: (p: Partial<Config
             onChange={(e) => patch({ tools: { ...tools, extra_path: e.target.value.split(",") } })}
           />
         </Field>
-        <Field label="Default include patterns" hint="Comma-separated rsync patterns for every file source." className="col-span-2">
+        <Field label="Default include patterns" hint="Comma-separated file patterns for every file source." className="col-span-2">
           <Input className={small} placeholder="*.json, *.jsonl, *.jsonc, *.ndjson" value={(draft.include ?? []).join(", ")} onChange={(e) => patch({ include: e.target.value.split(",") })} />
         </Field>
       </div>

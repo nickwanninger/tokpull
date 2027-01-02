@@ -38,6 +38,18 @@ pub fn agent_include(agent: &str) -> Option<Vec<String>> {
     }
 }
 
+/// Optional extra roots for an agent, stored under a prefix inside the source folder.
+/// Missing extra roots are skipped when another root exists.
+pub fn agent_extra_paths(agent: &str) -> Vec<(String, String)> {
+    match agent {
+        "antigravity" => vec![
+            ("orca".into(), "~/Library/Application Support/orca/agy-sessions".into()),
+            ("orca".into(), "~/.config/orca/agy-sessions".into()),
+        ],
+        _ => Vec::new(),
+    }
+}
+
 fn default_true() -> bool {
     true
 }
@@ -280,6 +292,9 @@ const HEADER: &str = "# tokpull settings. The app writes this file; comments are
 pub struct Source {
     pub name: String,
     pub path: String,
+    /// Optional extra `(prefix, path)` roots collected into the same source.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_paths: Vec<(String, String)>,
     pub include: Vec<String>,
     pub host: Option<String>,
     pub user: Option<String>,
@@ -292,6 +307,14 @@ pub struct Source {
 impl Source {
     pub fn is_database(&self) -> bool {
         DATABASE_FORMATS.contains(&self.format.as_str())
+    }
+
+    /// All `(prefix, path)` roots for this source, starting with the primary path.
+    pub fn roots(&self) -> Vec<(String, String)> {
+        let mut all = Vec::with_capacity(1 + self.extra_paths.len());
+        all.push((String::new(), self.path.clone()));
+        all.extend(self.extra_paths.iter().cloned());
+        all
     }
 
     /// The origin record in each source index. It matches the Python index files.
@@ -420,7 +443,7 @@ impl Config {
             Some(values) => patterns(values, "include")?,
             None => DEFAULT_INCLUDE.iter().map(|s| s.to_string()).collect(),
         };
-        let mut rows: Vec<CustomSource> = self.sources.clone();
+        let mut rows: Vec<(CustomSource, Vec<(String, String)>)> = self.sources.iter().cloned().map(|s| (s, Vec::new())).collect();
         let mut machine_names = BTreeSet::new();
         for machine in &self.machines {
             let name = text(&machine.name, "machine name")?;
@@ -437,22 +460,25 @@ impl Config {
                 if !AGENTS.contains(&agent.as_str()) {
                     return Err(format!("unknown agent: {agent}; choose {}", AGENTS.join(", ")));
                 }
-                rows.push(CustomSource {
-                    name: format!("{name}-{agent}"),
-                    path: agent_path(agent).into(),
-                    host: machine.host.clone(),
-                    user: machine.user.clone(),
-                    port: machine.port,
-                    identity_file: machine.identity_file.clone(),
-                    format: if DATABASE_FORMATS.contains(&agent.as_str()) { agent.clone() } else { "files".into() },
-                    include: agent_include(agent),
-                    enabled: machine.enabled,
-                });
+                rows.push((
+                    CustomSource {
+                        name: format!("{name}-{agent}"),
+                        path: agent_path(agent).into(),
+                        host: machine.host.clone(),
+                        user: machine.user.clone(),
+                        port: machine.port,
+                        identity_file: machine.identity_file.clone(),
+                        format: if DATABASE_FORMATS.contains(&agent.as_str()) { agent.clone() } else { "files".into() },
+                        include: agent_include(agent),
+                        enabled: machine.enabled,
+                    },
+                    agent_extra_paths(agent),
+                ));
             }
         }
         let mut sources = Vec::new();
         let mut names = BTreeSet::new();
-        for row in rows {
+        for (row, raw_extras) in rows {
             let name = text(&row.name, "source name")?;
             if !name_re.is_match(&name) || !names.insert(name.clone()) {
                 return Err(format!("invalid or duplicate source name: {name}"));
@@ -466,6 +492,7 @@ impl Config {
             let mut identity = row.identity_file.clone().filter(|value| !value.trim().is_empty());
             let user = row.user.clone().filter(|value| !value.trim().is_empty());
             let port = row.port.unwrap_or(22);
+            let mut extra_paths = Vec::with_capacity(raw_extras.len());
             if let Some(host) = host {
                 if !name_re.is_match(&text(host, &format!("{name}.host"))?) {
                     return Err(format!("{name}.host must be a hostname or SSH alias"));
@@ -484,6 +511,7 @@ impl Config {
                 if let Some(value) = &identity {
                     identity = Some(local_path(&text(value, &format!("{name}.identity_file"))?, base).to_string_lossy().into());
                 }
+                extra_paths = raw_extras;
             } else {
                 if user.is_some() || row.port.is_some() || identity.is_some() {
                     return Err(format!("{name}: SSH options require host"));
@@ -494,6 +522,13 @@ impl Config {
                     return Err(format!("{name}: source and output folders must not overlap"));
                 }
                 source_path = local.to_string_lossy().into();
+                for (prefix, raw_extra) in raw_extras {
+                    let extra_local = local_path(&raw_extra, base);
+                    if output.starts_with(&extra_local) || extra_local.starts_with(&output) {
+                        return Err(format!("{name}: source and output folders must not overlap"));
+                    }
+                    extra_paths.push((prefix, extra_local.to_string_lossy().into()));
+                }
             }
             if row.format != "files" && !DATABASE_FORMATS.contains(&row.format.as_str()) {
                 return Err(format!("{name}.format must be files, hermes, or opencode"));
@@ -501,6 +536,7 @@ impl Config {
             sources.push(Source {
                 name,
                 path: source_path,
+                extra_paths,
                 include,
                 host: host.map(str::to_string),
                 user: if host.is_some() { user } else { None },
@@ -685,6 +721,7 @@ mod tests {
         assert_eq!(source.format, "files");
         assert_eq!(source.include, vec!["transcript_full.jsonl"]);
         assert!(source.path.ends_with(".gemini/antigravity-cli/brain"), "{}", source.path);
+        assert!(source.extra_paths.iter().any(|(prefix, p)| prefix == "orca" && p.ends_with("orca/agy-sessions")));
     }
 
     #[test]

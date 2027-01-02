@@ -247,17 +247,14 @@ pub async fn import_legacy(app: AppHandle, core: CoreState<'_>, config_path: Str
         if target.exists() && std::fs::read_dir(&target).map(|mut d| d.next().is_some()).unwrap_or(false) {
             return Err(format!("{} is not empty; the import copies only into an empty folder", target.display()));
         }
-        let _ = app.emit("import://progress", "Copying sessions…");
-        // ditto keeps modification times, which snapshot selection uses.
-        let status = tauri::async_runtime::spawn_blocking(move || {
-            std::process::Command::new("/usr/bin/ditto").arg(&source).arg(&target).status()
+        let _ = app.emit("import://progress", "Compressing and importing sessions…");
+        let cutoff = tokpull_core::archive::cutoff_mtime_ns(tokpull_core::archive::DEFAULT_COLD_AGE_DAYS);
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        tauri::async_runtime::spawn_blocking(move || {
+            tokpull_core::archive::migrate_sessions(&source, &target, cutoff, &cancel, &mut |_| {})
         })
         .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())?;
-        if !status.success() {
-            return Err(format!("ditto exited with status {status}"));
-        }
+        .map_err(|e| e.to_string())??;
         let _ = std::fs::remove_file(core.paths.sessions.join(".tokpull.lock"));
     }
     let saved = save_config(app.clone(), app.state::<Arc<Core>>(), imported)?;

@@ -2,19 +2,24 @@
 //!
 //! The pipeline does not record which file holds a session. Claude, Codex, and
 //! Pi put the session ID in the file name or folder name, so a match on the ID
-//! finds the main file, its " 2" copies, and Claude subagent files. The UI
-//! parses the files; this module only finds and reads them.
+//! finds the main file, its " 2" copies, and Claude subagent files. Files may
+//! live in the compressed archive (hot `.zst` or cold `.tpk` pack) or as legacy
+//! uncompressed files on disk.
 
+use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
 use serde::Serialize;
+
+use crate::archive::{logical_relpath, zstd_decompress_file, zstd_decompress_slice, Archive, FileLocation};
 
 #[derive(Serialize, Debug, PartialEq)]
 pub struct SessionFile {
     /// Source folder name, for example `local-claude`.
     pub source: String,
-    /// Path relative to the source folder, with `/` separators.
+    /// Logical path relative to the source folder, with `/` separators.
     pub path: String,
+    /// Uncompressed byte length (or on-disk size for unindexed `.zst` files).
     pub bytes: u64,
 }
 
@@ -53,24 +58,44 @@ fn walk(folder: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-/// The files in `sources` whose path relative to the source folder contains `id`.
+/// The files in `sources` whose logical relative path contains `id`.
 pub fn find(sessions: &Path, sources: &[String], id: &str) -> Result<Vec<SessionFile>, String> {
     check_id(id)?;
+    let archive = Archive::open_readonly(sessions).ok().flatten();
     let mut files = Vec::new();
     for source in sources {
         check_source(source)?;
+        let mut by_rel: BTreeMap<PathBuf, SessionFile> = BTreeMap::new();
+
+        // 1. Indexed archive entries (hot `.zst` and cold `.tpk` packs).
+        if let Some(arch) = &archive {
+            for (relpath, size) in arch.find_matching(source, id)? {
+                let suffix = Path::new(&relpath).extension().and_then(|e| e.to_str()).unwrap_or("");
+                if SUFFIXES.contains(&suffix) {
+                    by_rel.insert(
+                        PathBuf::from(&relpath),
+                        SessionFile { source: source.clone(), path: relpath, bytes: size },
+                    );
+                }
+            }
+        }
+        // 2. Any unindexed legacy uncompressed (or loose `.zst`) files on disk.
         let base = sessions.join(source);
         let mut found = Vec::new();
         walk(&base, &mut found);
-        found.sort();
         for path in found {
-            let suffix = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-            let relative = path.strip_prefix(&base).unwrap_or(&path).to_string_lossy().replace('\\', "/");
-            if SUFFIXES.contains(&suffix) && relative.contains(id) {
-                let bytes = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-                files.push(SessionFile { source: source.clone(), path: relative, bytes });
+            let raw_rel = path.strip_prefix(&base).unwrap_or(&path).to_string_lossy().replace('\\', "/");
+            let Some((logical, _)) = logical_relpath(&raw_rel) else { continue };
+            let suffix = Path::new(&logical).extension().and_then(|e| e.to_str()).unwrap_or("");
+            if SUFFIXES.contains(&suffix) && logical.contains(id) {
+                let key = PathBuf::from(&logical);
+                if !by_rel.contains_key(&key) {
+                    let bytes = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+                    by_rel.insert(key, SessionFile { source: source.clone(), path: logical, bytes });
+                }
             }
         }
+        files.extend(by_rel.into_values());
     }
     Ok(files)
 }
@@ -86,7 +111,24 @@ pub fn read(sessions: &Path, source: &str, path: &str) -> Result<Vec<u8>, String
     if !SUFFIXES.contains(&suffix) {
         return Err(format!("not a session file: {path}"));
     }
+
+    if let Some(archive) = Archive::open_readonly(sessions)? {
+        if let Some(item) = archive.find_one(source, path)? {
+            return match item.location {
+                FileLocation::Raw(p) => std::fs::read(&p).map_err(|e| e.to_string()),
+                FileLocation::HotZst(p) => zstd_decompress_file(&p),
+                FileLocation::Pack { pack_path, offset, size, .. } => zstd_decompress_slice(&pack_path, offset, size),
+            };
+        }
+    }
+
     let base = sessions.join(source).canonicalize().map_err(|e| e.to_string())?;
+    let zst_rel = PathBuf::from(format!("{path}.zst"));
+    if let Ok(full_zst) = base.join(&zst_rel).canonicalize() {
+        if full_zst.starts_with(&base) && full_zst.is_file() {
+            return zstd_decompress_file(&full_zst);
+        }
+    }
     let full = base.join(relative).canonicalize().map_err(|e| e.to_string())?;
     if !full.starts_with(&base) {
         return Err(format!("outside the source folder: {path}"));
@@ -97,6 +139,7 @@ pub fn read(sessions: &Path, source: &str, path: &str) -> Result<Vec<u8>, String
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::AtomicBool;
 
     fn tree() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
@@ -125,6 +168,21 @@ mod tests {
             ]
         );
         assert!(files.iter().all(|f| f.source == "local-claude" && f.bytes == 3));
+    }
+
+    #[test]
+    fn reads_from_hot_and_cold_packs() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut archive = Archive::open(dir.path()).unwrap();
+        archive.put_hot("local-claude", "-Users-me/aaaaaaaa-1111.jsonl", b"{\"a\":1}\n", 1_700_000_000_000_000_000).unwrap();
+        archive.put_hot("local-claude", "-Users-me/aaaaaaaa-1111/subagents/agent-1.jsonl", b"{\"b\":2}\n", 1_700_000_000_000_000_000).unwrap();
+        let cancel = AtomicBool::new(false);
+        archive.compact(None, crate::archive::cutoff_mtime_ns(7), &cancel, &mut |_| {}).unwrap();
+
+        let files = find(dir.path(), &["local-claude".into()], "aaaaaaaa-1111").unwrap();
+        assert_eq!(files.len(), 2);
+        assert_eq!(read(dir.path(), "local-claude", "-Users-me/aaaaaaaa-1111.jsonl").unwrap(), b"{\"a\":1}\n");
+        assert_eq!(read(dir.path(), "local-claude", "-Users-me/aaaaaaaa-1111/subagents/agent-1.jsonl").unwrap(), b"{\"b\":2}\n");
     }
 
     #[test]

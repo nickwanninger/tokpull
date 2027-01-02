@@ -2,6 +2,7 @@
 //!
 //! The shell calls [`run::run`] for a sync and reads `usage.db` for the dashboard.
 
+pub mod archive;
 pub mod benchmarks;
 pub mod config;
 pub mod database;
@@ -17,6 +18,7 @@ pub mod records;
 pub mod run;
 pub mod session_files;
 pub mod summary;
+pub mod sync;
 pub mod time;
 pub mod today;
 pub mod tools;
