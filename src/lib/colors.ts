@@ -20,9 +20,9 @@ export function rankColor(rank: number): string {
 }
 
 export const HARNESS_COLORS: Record<string, string> = {
-  antigravity: "var(--provider-openai)",
+  antigravity: "var(--provider-google)",
   claude: "var(--provider-anthropic)",
-  codex: "var(--provider-google)",
+  codex: "var(--provider-openai)",
   hermes: SLOTS[5],
   opencode: SLOTS[3],
   pi: SLOTS[6],
