@@ -281,6 +281,30 @@ export class UsageDb {
     `, { ...params, $cost: f.cost });
   }
 
+  hourlySpendByHarness(f: SpendScope) {
+    const { where, params } = whereScope({ ...f, undated: false });
+    return this.records<{ date: string; harness: string; hour: number; spend: number }>(`
+      WITH hours AS (
+        SELECT date, harness, model, host, hour, SUM(requests) AS requests
+        FROM activity_hourly r ${where}
+        GROUP BY date, harness, model, host, hour
+        HAVING SUM(requests) > 0
+      ), shares AS (
+        SELECT *, 1.0 * requests / SUM(requests) OVER (PARTITION BY date, harness, model, host) AS share
+        FROM hours
+      ), daily AS (
+        SELECT date, harness, model, host, SUM(${spend("r")}) AS spend
+        FROM usage_daily r ${where}
+        GROUP BY date, harness, model, host
+      )
+      SELECT date, harness, hour, SUM(spend * share) AS spend
+      FROM shares JOIN daily USING (date, harness, model, host)
+      GROUP BY date, harness, hour
+      HAVING SUM(spend * share) <> 0
+      ORDER BY date, harness, hour
+    `, { ...params, $cost: f.cost });
+  }
+
   calendar(f: SpendScope) {
     const { where, params } = whereScope({ ...f, undated: false });
     return this.records<{ date: string; spend: number; tokens: number; requests: number; sessions: number }>(`
@@ -301,6 +325,67 @@ export class UsageDb {
       FROM dates LEFT JOIN usage USING (date) LEFT JOIN requests USING (date) LEFT JOIN sessions USING (date)
       ORDER BY date
     `, { ...params, $cost: f.cost });
+  }
+
+  harnessCalendar(f: SpendScope) {
+    const { where, params } = whereScope({ ...f, undated: false });
+    const days = this.records<{
+      harness: string;
+      date: string;
+      spend: number;
+      input_tokens: number;
+      output_tokens: number;
+      cache_read_tokens: number;
+      cache_write_tokens: number;
+      tokens: number;
+      requests: number;
+      sessions: number;
+    }>(`
+      WITH points AS (SELECT * FROM usage_daily r ${where}),
+      usage AS (
+        SELECT harness, date,
+          SUM(${spend("r")}) AS spend,
+          SUM(input_tokens) AS input_tokens,
+          SUM(output_tokens) AS output_tokens,
+          SUM(cache_read_tokens) AS cache_read_tokens,
+          SUM(cache_write_tokens) AS cache_write_tokens,
+          SUM(input_tokens + output_tokens + cache_read_tokens + cache_write_tokens) AS tokens
+        FROM points r GROUP BY harness, date
+      ), requests AS (
+        SELECT harness, date, SUM(requests) AS requests
+        FROM activity_hourly r ${where} GROUP BY harness, date
+      ), sessions AS (
+        SELECT harness, date, COUNT(*) AS sessions FROM (
+          SELECT DISTINCT r.harness, r.date, s.session_id
+          FROM points r JOIN usage_sessions s USING (point_id)
+        ) GROUP BY harness, date
+      ), keys AS (
+        SELECT harness, date FROM usage UNION SELECT harness, date FROM requests
+      )
+      SELECT harness, date,
+        COALESCE(spend, 0) AS spend,
+        COALESCE(input_tokens, 0) AS input_tokens,
+        COALESCE(output_tokens, 0) AS output_tokens,
+        COALESCE(cache_read_tokens, 0) AS cache_read_tokens,
+        COALESCE(cache_write_tokens, 0) AS cache_write_tokens,
+        COALESCE(tokens, 0) AS tokens,
+        COALESCE(requests, 0) AS requests,
+        COALESCE(sessions, 0) AS sessions
+      FROM keys
+      LEFT JOIN usage USING (harness, date)
+      LEFT JOIN requests USING (harness, date)
+      LEFT JOIN sessions USING (harness, date)
+      ORDER BY harness, date
+    `, { ...params, $cost: f.cost });
+    const sessions = Object.fromEntries(
+      this.records<{ harness: string; sessions: number }>(`
+        SELECT r.harness, COUNT(DISTINCT s.session_id) AS sessions
+        FROM usage_daily r JOIN usage_sessions s USING (point_id)
+        ${where}
+        GROUP BY r.harness
+      `, params).map((row) => [row.harness, row.sessions]),
+    );
+    return { days, sessions };
   }
 
   projectSpendByDate(sessions: Pick<SessionRow, "harness" | "id">[], { from, to, cost }: Pick<Filters, "from" | "to" | "cost">) {

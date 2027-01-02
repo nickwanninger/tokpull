@@ -332,6 +332,7 @@ function DashboardBody({ ds, filters, update, info }: { ds: Dataset; filters: Fi
   const common = { ds, filters, update };
   const projectsView = filters.view === "projects";
   const benchmarksView = filters.view === "benchmarks";
+  const activityView = filters.view === "activity";
   const footer = (
     <footer className="shrink-0 px-4 py-3 text-[11px] text-muted-foreground">
       Recorded costs come from agents; estimates use current API rates. Neither is an invoice. Times in {ds.summary.timezone ?? "local time"}.
@@ -350,7 +351,7 @@ function DashboardBody({ ds, filters, update, info }: { ds: Dataset; filters: Fi
           "grid grid-cols-12",
           projectsView
             ? "gap-px border-b bg-border lg:min-h-0 lg:flex-1 lg:auto-rows-fr"
-            : "dashboard-grid gap-4 p-4 xl:gap-5 xl:px-6",
+            : cn("dashboard-grid gap-4 p-4 xl:gap-5 xl:px-6", activityView && "mx-auto w-full max-w-[1120px]"),
         )}>
           {filters.view === "overview" && <OverviewView {...common} rows={rows} buckets={buckets} models={models} />}
           {projectsView && <ProjectsView ds={ds} filters={filters} />}

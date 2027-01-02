@@ -163,6 +163,8 @@
   --seq-ink-4: #fff;
   --seq-ink-5: #fff;
   --seq-ink-6: #fff;
+  --heatmap-low: #ffffff;
+  --heatmap-high: #141414;
 }
 
 .dark {
@@ -308,6 +310,8 @@
   --seq-ink-4: #fff;
   --seq-ink-5: #0b0b0b;
   --seq-ink-6: #0b0b0b;
+  --heatmap-low: #1d1d1d;
+  --heatmap-high: #ffffff;
 }
 
 [data-slot="toggle-group"][data-variant="outline"] {

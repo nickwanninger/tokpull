@@ -42,17 +42,44 @@ export const TOKEN_LABELS = {
   cache_write: "Cache write",
 } as const;
 
+export const HARNESS_LABELS: Record<string, string> = {
+  antigravity: "Antigravity",
+  claude: "Claude Code",
+  codex: "Codex",
+  hermes: "Hermes",
+  opencode: "OpenCode",
+  pi: "Pi",
+};
+
 export const harnessColor = (h: string) => HARNESS_COLORS[h] ?? OTHER;
+export const harnessLabel = (h: string) => HARNESS_LABELS[h] ?? h;
 
 // Sequential blue ramp for magnitude (heatmaps). Step 0 is the empty cell.
 // Light and dark modes use separate steps; see --seq-* in index.css.
 export const SEQ = [0, 1, 2, 3, 4, 5, 6].map((i) => `var(--seq-${i})`);
 
+/** Seven-step sequential ramp (step 0 is empty) built from one accent color. */
+export function colorRamp(color: string): readonly string[] {
+  return [
+    SEQ[0],
+    `color-mix(in oklch, ${color} 22%, var(--heatmap-low))`,
+    `color-mix(in oklch, ${color} 42%, var(--heatmap-low))`,
+    `color-mix(in oklch, ${color} 64%, var(--heatmap-low))`,
+    `color-mix(in oklch, ${color} 84%, var(--heatmap-low))`,
+    color,
+    `color-mix(in oklch, ${color} 72%, var(--heatmap-high))`,
+  ];
+}
+
 /** Color step 1–6 for a value, by quantile among nonzero values. */
-export function quantizer(values: number[]) {
+export function quantizerFor(values: number[], ramp: readonly string[]) {
   const sorted = values.filter((v) => v > 0).sort((a, b) => a - b);
   const cuts = [1, 2, 3, 4, 5].map((i) => sorted[Math.floor((sorted.length * i) / 6)] ?? Infinity);
-  return (v: number) => (v <= 0 ? SEQ[0] : SEQ[1 + cuts.filter((c) => v >= c).length]);
+  return (v: number) => (v <= 0 ? ramp[0] : ramp[1 + cuts.filter((c) => v >= c).length]);
+}
+
+export function quantizer(values: number[]) {
+  return quantizerFor(values, SEQ);
 }
 
 export const LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "unknown"] as const;

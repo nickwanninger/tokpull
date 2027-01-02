@@ -166,6 +166,85 @@ test("SQLite splits daily spend by hourly requests in the same scope", async () 
       { date, model: "gpt-5", hour: 9, spend: 21 },
       { date, model: "gpt-5", hour: 17, spend: 3 },
     ]);
+    expect(db.hourlySpendByHarness(scope)).toEqual([
+      { date, harness: "claude", hour: 9, spend: 3 },
+      { date, harness: "pi", hour: 9, spend: 23 },
+      { date, harness: "pi", hour: 17, spend: 9 },
+    ]);
+    expect(db.hourlySpendByHarness({ ...scope, host: "local", cost: "recorded" })).toEqual([
+      { date, harness: "claude", hour: 9, spend: 3 },
+      { date, harness: "pi", hour: 9, spend: 2 },
+      { date, harness: "pi", hour: 17, spend: 6 },
+    ]);
+  });
+});
+
+test("SQLite groups daily calendar metrics and distinct sessions by harness", async () => {
+  await withDb(`
+    INSERT INTO usage_daily VALUES
+      (1, '2026-01-05', 'local', 'claude', 'claude-sonnet', 4, 1, 100, 20, 500, 30, 0, 0, 0, 0),
+      (2, '2026-01-06', 'local', 'claude', 'claude-sonnet', 2, 0, 50, 10, 100, 0, 0, 0, 0, 0),
+      (3, '2026-01-05', 'local', 'codex', 'gpt-5', 0, 8, 200, 40, 300, 0, 0, 0, 0, 0),
+      (4, NULL, 'local', 'codex', 'gpt-5', 0, 99, 999, 0, 0, 0, 0, 0, 0, 0);
+    INSERT INTO usage_sessions VALUES (1, 's1'), (2, 's1'), (3, 's1');
+    INSERT INTO activity_hourly VALUES
+      ('2026-01-05', 'claude', 'claude-sonnet', 'local', 10, 3),
+      ('2026-01-07', 'pi', 'small', 'local', 14, 2);
+  `, (db) => {
+    const result = db.harnessCalendar(DEFAULT_FILTERS);
+    expect(result.days).toEqual([
+      {
+        harness: "claude",
+        date: "2026-01-05",
+        spend: 5,
+        input_tokens: 100,
+        output_tokens: 20,
+        cache_read_tokens: 500,
+        cache_write_tokens: 30,
+        tokens: 650,
+        requests: 3,
+        sessions: 1,
+      },
+      {
+        harness: "claude",
+        date: "2026-01-06",
+        spend: 2,
+        input_tokens: 50,
+        output_tokens: 10,
+        cache_read_tokens: 100,
+        cache_write_tokens: 0,
+        tokens: 160,
+        requests: 0,
+        sessions: 1,
+      },
+      {
+        harness: "codex",
+        date: "2026-01-05",
+        spend: 8,
+        input_tokens: 200,
+        output_tokens: 40,
+        cache_read_tokens: 300,
+        cache_write_tokens: 0,
+        tokens: 540,
+        requests: 0,
+        sessions: 1,
+      },
+      {
+        harness: "pi",
+        date: "2026-01-07",
+        spend: 0,
+        input_tokens: 0,
+        output_tokens: 0,
+        cache_read_tokens: 0,
+        cache_write_tokens: 0,
+        tokens: 0,
+        requests: 2,
+        sessions: 0,
+      },
+    ]);
+    // Multi-day session s1 on claude counts once; same id on codex counts for codex.
+    expect(result.sessions).toEqual({ claude: 1, codex: 1 });
+    expect(db.harnessCalendar({ ...DEFAULT_FILTERS, cost: "recorded", harness: "claude" }).days.map((d) => d.spend)).toEqual([4, 2]);
   });
 });
 
